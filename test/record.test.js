@@ -110,6 +110,11 @@ test("record reads Nuxt's navigateTo and SvelteKit's goto as links", () => {
 test("record reads native handlers, test tags and routes", () => {
   assert.deepStrictEqual(values('Button(action: save) { Text("Save") }\n.accessibilityIdentifier("saveButton")\n.onTapGesture { viewModel.open() }\n', "a.swift"), ["handler action save", "handler onTapGesture viewModel.open", "testid saveButton"]);
   assert.deepStrictEqual(values('saveButton.accessibilityIdentifier = "loginButton"\n', "a.swift"), ["testid loginButton"]);
+  // an Android XML layout's own view ids and android:onClick methods; a referenced id is not saved (issue #1636)
+  assert.deepStrictEqual(
+    values('<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android">\n    <EditText android:id="@+id/email" android:hint="Email" />\n    <Button android:id="@+id/login_button" android:onClick="onLogin" android:text="Log in" />\n    <TextView android:id = "@id/title" app:layout_constraintTop_toBottomOf="@id/email" tools:onClick="nope" />\n    <ListView android:id="@android:id/list" />\n    <!-- <Button android:id="@+id/old" /> -->\n</LinearLayout>\n', "res/layout/activity_login.xml"),
+    ["handler android:onClick onLogin", "id email", "id login_button", "id title"],
+  );
   assert.deepStrictEqual(values('ElevatedButton(onPressed: _submit, key: Key("submit"), child: Text("Go"))\nGoRoute(path: "/home")\n', "a.dart"), ["handler onPressed _submit", "route /home", "testid submit"]);
   assert.deepStrictEqual(values('composable("orders") { }\nButton(onClick = { viewModel.pay() }, modifier = Modifier.testTag("pay"))\nBox(Modifier.semantics { testTag = "summary" })\n', "a.kt"), ["handler onClick viewModel.pay", "route orders", "testid pay", "testid summary"]);
   const testTagStarted = Date.now();

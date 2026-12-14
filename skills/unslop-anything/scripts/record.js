@@ -313,6 +313,13 @@ function extract(text, file) {
 
   if (stack === "web" || stack === "js") each(/(?<![\w:.-])id\s*=\s*\{?\s*["'`]([^"'`\s{}$]+)["'`]/, (m) => add("id", m[1], m.index));
 
+  // #1636: an Android XML layout declares its view ids (@+id/x or @id/x) and android:onClick methods;
+  // an id that is only referenced, like layout_constraintTop_toBottomOf="@id/x", is not a declaration
+  if (stack === "xml") {
+    each(/(?<![\w:.-])android:id\s*=\s*["']@\+?id\/([\w.]+)["']/, (m) => add("id", m[1], m.index));
+    each(/(?<![\w:.-])android:onClick\s*=\s*["']([A-Za-z_]\w*)["']/, (m) => add("handler", `android:onClick ${m[1]}`, m.index));
+  }
+
   let routeUnclosed = false;
   let routeEnd = -1;
   each(/<Route\b(?=[\s/>])/, (m) => {
