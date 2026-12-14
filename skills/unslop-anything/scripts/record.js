@@ -106,6 +106,29 @@ function braceEnds(code) {
   return ends;
 }
 
+// #1622: braceEnds for template expressions: a quote inside braces opens a JS string, so the
+// `}` in onclick={() => alert("}")} does not end the expression. Text outside braces is prose,
+// where quotes mean nothing. One pass; a quote with no closer is read as a plain character.
+function expressionBraceEnds(code) {
+  const ends = new Map();
+  const opens = [];
+  const unclosed = {};
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i];
+    if (ch === "{") opens.push(i);
+    else if (ch === "}" && opens.length) {
+      const open = opens.pop();
+      if (i - open < BRACE_LIMIT) ends.set(open, i);
+    } else if (opens.length && (ch === '"' || ch === "'" || ch === "`") && !(i >= (unclosed[ch] ?? Infinity))) {
+      let j = i + 1;
+      while (j < code.length && code[j] !== ch) j += code[j] === "\\" ? 2 : 1;
+      if (j >= code.length) unclosed[ch] = i;
+      else i = j;
+    }
+  }
+  return ends;
+}
+
 // valueAfter stops at a Dart closure's parameter list, so read past it here (issue #1355)
 function closureBody(code, at) {
   const head = /^\([^()]*\)\s*(?:async\s*)?(?:=>|\{)\s*/.exec(code.slice(at, at + 200));
@@ -319,13 +342,14 @@ function extract(text, file) {
   // A value holding a template expression (`{url}`, `/users/{{id}}`, `user${id}`) is skipped
   // whole rather than recorded by its prefix.
   if (stack === "web") {
-    const kinds = { href: "link", action: "link", formaction: "link", id: "id" };
+    // no prototype, so `constructor=x` or `toString=x` is not read as a kind
+    const kinds = Object.assign(Object.create(null), { href: "link", action: "link", formaction: "link", id: "id" });
     for (const name of ["data-testid", "data-test-id", "data-test", "data-cy", "testid"]) kinds[name] = "testid";
     const fieldTags = new Set(["input", "select", "textarea"]);
     const noClose = {};
     let ends;
     const skipBraces = (at) => {
-      ends ??= braceEnds(code);
+      ends ??= expressionBraceEnds(code);
       const end = ends.get(at);
       return end === undefined ? -1 : end + 1;
     };

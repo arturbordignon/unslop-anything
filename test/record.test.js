@@ -53,6 +53,9 @@ test("record reads links, fields, handlers, test ids, ids and routes in web mark
     ["field city", "field email", "handler (input) update", "id email", "link /docs/", "link /yes", "testid primary", "testid save", "testid secondary"],
   );
   assert.deepStrictEqual(values("<a {...props} href=/orders data-testid={id} data-cy=row>x</a>\n", "a.svelte"), ["link /orders", "testid row"]);
+  // a quoted `}` inside an expression does not end it, and inherited names such as constructor are not kinds
+  assert.deepStrictEqual(values('<a onclick={() => alert("}")} href=/orders>Orders</a>\n<a onclick={() => alert(`}${x}`)} {...rest} href=/tpl>T</a>\n', "a.svelte"), ["handler onclick alert", "handler onclick alert", "link /orders", "link /tpl"]);
+  assert.deepStrictEqual(values("<a constructor=x toString=y __proto__=z href=/ok>x</a>\n", "index.html"), ["link /ok"]);
   assert.deepStrictEqual(values("<a href={url}>x</a>\n<a :href=url>y</a>\n<script>\nlet href = url;\nlet href=url;\nlet id=count;\nif (a<b) { let href=x; }\n</script>\n", "a.vue"), []);
   assert.deepStrictEqual(values("<a href={url}>x</a>\n", "a.svelte"), []);
   assert.deepStrictEqual(
@@ -70,7 +73,7 @@ test("record reads where a form posts as a link", () => {
   assert.deepStrictEqual(values('<form action="/api/subscribe" method="POST"></form>\n', "a.html"), ["link /api/subscribe"]);
   const started = Date.now();
   for (const src of ['<form action="'.repeat(100000), 'formAction={"/a'.repeat(100000)]) extract(src, "a.tsx");
-  for (const src of ["<a " + "x=y ".repeat(50000), "<a x='".repeat(60000), "<a {".repeat(60000), '<a title="' + "<b ".repeat(80000)]) extract(src, "a.html");
+  for (const src of ["<a " + "x=y ".repeat(50000), "<a x='".repeat(60000), "<a {".repeat(60000), '<a title="' + "<b ".repeat(80000), "<a x={" + "'a ".repeat(100000), "<a x={" + "'a' ".repeat(100000) + "} href=/x>"]) extract(src, "a.html");
   assert.ok(Date.now() - started < 2000, "hostile form actions should not stall record");
 });
 
