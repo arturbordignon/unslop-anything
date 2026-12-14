@@ -51,6 +51,16 @@ function callee(expression) {
     .replace(/^(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*=>\s*\{?\s*/, "")
     .replace(/^function\s*\w*\s*\([^()]*\)\s*\{\s*/, "")
     .replace(/^\{\s*/, "");
+  // #1626: a leading e.preventDefault(); or event.stopPropagation(); on the handler's own
+  // parameter is not the work the handler does, so name the call after it. Alone, it is still named.
+  const param = /^(?:async\s+)?(?:function\s*\w*\s*)?\(\s*([A-Za-z_$][\w$]*)|^(?:async\s+)?([A-Za-z_$][\w$]*)\s*=>/.exec(expression.trim());
+  const event = param && (param[1] || param[2]);
+  if (event && event !== "function") {
+    const cancel = new RegExp(`^${event.replace(/\$/g, "\\$")}\\??\\.(?:preventDefault|stopPropagation)(?:\\?\\.)?\\s*\\(\\s*\\)\\s*(?:;\\s*|\\n\\s*)(?=[^\\s}])`);
+    for (let lead; (lead = cancel.exec(body)); ) {
+      body = body.slice(lead[0].length);
+    }
+  }
   // #1556: a Swift handler wraps its call in try/await and often a Task,
   // so strip those prefixes to reach the call itself
   for(let prev = ""; prev !== body; ) {
@@ -213,7 +223,11 @@ function extract(text, file) {
     }
   };
 
-  each(/(?<![\w:-])(?:href|to|routerLink|:href|:to|\[routerLink\])\s*=\s*\{?\s*["'`]([^"'`\s{}]+)["'`]/, (m) => add("link", m[1], m.index));
+  each(/(?<![\w:-])(?:href|to|routerLink|:href|:to)\s*=\s*\{?\s*["'`]([^"'`\s{}]+)["'`]/, (m) => add("link", m[1], m.index));
+  // a bound [routerLink] value starting with `[` is Angular's array form, read below (issue #1623)
+  each(/(?<![\w:-])\[routerLink\]\s*=\s*\{?\s*["'`]([^"'`\s{}[][^"'`\s{}]*)["'`]/, (m) => add("link", m[1], m.index));
+  // #1623: [routerLink]="['/orders', id]" links to its first quoted segment
+  each(/(?<![\w:-])\[routerLink\]\s*=\s*["']\s*\[\s*["'`]([^"'`\s{}]+)["'`]/, (m) => add("link", m[1], m.index));
   each(/(?:\b(?:navigate|navigateByUrl|navigateTo)|(?<![\w$])(?:\$?\w*[Rr]outer|navigation|history)\s*\??\.\s*(?:push|replace))\s*\(\s*\[?\s*["'`]([^"'`\s]+)["'`]/, (m) => add("link", m[1], m.index));
 
   // SvelteKit's goto, only where it comes from $app/navigation
@@ -231,7 +245,11 @@ function extract(text, file) {
   each(/(?<![\w-])(?:formControlName|v-model(?:\.[\w]+)?|\[\(ngModel\)\]|bind:value|bind:checked)\s*=\s*\{?\s*["'`]?([\w$.[\]]+)/, (m) => add("field", m[1], m.index));
   each(/\bregister\(\s*["'`]([^"'`]+)["'`]/, (m) => add("field", m[1], m.index));
 
-  const handlerAttr = stack === "web" ? /(?<![\w.:-])(on[A-Z]\w*|on[a-z]{4,}|@[a-z][\w.:-]*|v-on:[a-z][\w.-]*|on:[a-z][\w|]*|\([a-z][\w.]*\))\s*=\s*/ : /(?<![\w.:-])(on[A-Z]\w*|@[a-z][\w.:-]*|v-on:[a-z][\w.-]*|on:[a-z][\w|]*|\([a-z][\w.]*\))\s*=\s*/;
+  // #1628: Qwik's onClick$, Alpine's x-on:click and Livewire's wire:click, as detect's clickable-div reads them.
+  // Livewire's own directives (wire:model, wire:key, wire:loading, ...) are not events.
+  const wire = String.raw`wire:(?!(?:model|key|loading|target|navigate|ignore|dirty|offline|transition|stream|replace|confirm|show|text|cloak|current|ref|id)(?![\w-]))[a-z][\w.-]*`;
+  const handlerNames = String.raw`on[A-Z]\w*\$?|@[a-z][\w.:-]*|v-on:[a-z][\w.-]*|x-on:[a-z][\w.:-]*|${wire}|on:[a-z][\w|]*|\([a-z][\w.]*\)`;
+  const handlerAttr = new RegExp(String.raw`(?<![\w.:-])(${stack === "web" ? `${handlerNames}|on[a-z]{4,}` : handlerNames})\s*=\s*`);
   if (stack === "js" || stack === "web") each(handlerAttr, (m) => {
     const value = valueAfter(code, m.index + m[0].length);
     const name = value == null ? null : callee(value);
@@ -271,6 +289,9 @@ function extract(text, file) {
     // #1556: SwiftUI's .onSubmit and .refreshable are modifiers, so the dot
     // is required; a plain `let refreshable = ...` is not a handler
     if (stack === "swift") {
+      // #1630: UIKit's addTarget(self, action: #selector(logIn), for: ...) and UIBarButtonItem's action:,
+      // by method name: #selector(self.logIn) and #selector(resetPassword(_:)) record logIn and resetPassword
+      each(/\baction\s*:\s*#selector\s*\(\s*(?:[A-Za-z_]\w*\s*\.\s*)*([A-Za-z_]\w*)/, (m) => add("handler", `action ${m[1]}`, m.index));
       let ends;
       each(/\.\s*(onSubmit|refreshable)\b\s*(?=[{(])/, (m) => {
         const at = m.index + m[0].length;
