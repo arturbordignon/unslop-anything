@@ -37,6 +37,13 @@ test("record reads links, fields, handlers, test ids, ids and routes in web mark
     ["field city", "handler onClick save", "link /home", "route /orders", "testid save"],
   );
   assert.deepStrictEqual(values("<button (click)=\"palette.toggle()\" [routerLink]=\"'/docs'\">x</button>\n", "a.component.html"), ["handler (click) palette.toggle"]);
+  // unquoted attribute values (issue #1622)
+  assert.deepStrictEqual(
+    values('<a href=/orders>Orders</a>\n<form action=/login>\n  <input name=email id=email>\n  <button data-testid=save>Save</button>\n</form>\n', "index.html"),
+    ["field email", "id email", "link /login", "link /orders", "testid save"],
+  );
+  assert.deepStrictEqual(values("<a href={url}>x</a>\n<a :href=url>y</a>\n<script>\nlet href = url;\n</script>\n", "a.vue"), []);
+  assert.deepStrictEqual(values("<a href={url}>x</a>\n", "a.svelte"), []);
   assert.deepStrictEqual(
     values('<Route element={<Orders path="/fake" />} path="/orders" />\n<Route loader={() => load()} path={"/billing"} />\n<Route title="path=\'/nope\'" path="/settings" />\n', "a.tsx"),
     ["route /billing", "route /orders", "route /settings"],

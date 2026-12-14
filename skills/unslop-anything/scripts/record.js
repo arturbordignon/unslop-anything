@@ -313,6 +313,18 @@ function extract(text, file) {
 
   if (stack === "web" || stack === "js") each(/(?<![\w:.-])id\s*=\s*\{?\s*["'`]([^"'`\s{}$]+)["'`]/, (m) => add("id", m[1], m.index));
 
+  // #1622: HTML also allows an unquoted value (href=/orders), which ends at whitespace or `>`.
+  // Only a plain attribute right after whitespace, with `=` touching both sides, so `:href=url`,
+  // `href={url}` and a script's `href = url` are not read as one.
+  if (stack === "web") {
+    const unquoted = String.raw`=([^\s"'\x60=<>{}]+)`;
+    each(new RegExp(String.raw`(?<=\s)href` + unquoted), (m) => add("link", m[1], m.index));
+    each(new RegExp(String.raw`(?<=\s)(?:action|formaction)=([^\s"'\x60=<>{}#][^\s"'\x60=<>{}]*)`), (m) => add("link", m[1], m.index));
+    each(new RegExp(String.raw`<(?:input|select|textarea)\b[^<>]*?(?<=\s)name` + unquoted), (m) => add("field", m[1], m.index));
+    each(new RegExp(String.raw`(?<=\s)(?:data-testid|data-test-id|data-test|data-cy)` + unquoted), (m) => add("testid", m[1], m.index));
+    each(new RegExp(String.raw`(?<=\s)id=([^\s"'\x60=<>{}$]+)`), (m) => add("id", m[1], m.index));
+  }
+
   let routeUnclosed = false;
   let routeEnd = -1;
   each(/<Route\b(?=[\s/>])/, (m) => {
