@@ -37,12 +37,18 @@ test("record reads links, fields, handlers, test ids, ids and routes in web mark
     ["field city", "handler onClick save", "link /home", "route /orders", "testid save"],
   );
   assert.deepStrictEqual(values("<button (click)=\"palette.toggle()\" [routerLink]=\"'/docs'\">x</button>\n", "a.component.html"), ["handler (click) palette.toggle"]);
+  // React Navigation's screens are routes for any navigator, wherever name sits (issue #1632)
+  assert.deepStrictEqual(
+    values('<Stack.Navigator>\n  <Stack.Screen name="Home" component={Home} />\n  <Stack.Screen name="Profile" component={Profile} />\n</Stack.Navigator>\n<Tab.Screen component={Feed} options={{ title: "name=x" }} name="Feed" />\n<Drawer.Screen\n  name={"Settings"}\n  component={Settings}\n/>\n<RootStack.Screen options={{ name: "nope" }} name=\'Modal\' />\nconst go = () => navigation.navigate("Profile");\n', "App.tsx"),
+    ["link Profile", "route Feed", "route Home", "route Modal", "route Profile", "route Settings"],
+  );
+  assert.deepStrictEqual(values('<Screen name="x" />\n<Stack.ScreenGroup name="g" />\n<Card name="c" />\n<Stack.Screen component={X} />\n', "App.tsx"), []);
   assert.deepStrictEqual(
     values('<Route element={<Orders path="/fake" />} path="/orders" />\n<Route loader={() => load()} path={"/billing"} />\n<Route title="path=\'/nope\'" path="/settings" />\n', "a.tsx"),
     ["route /billing", "route /orders", "route /settings"],
   );
   const started = Date.now();
-  for (const src of ["<Route ".repeat(100000), "<Route x ".repeat(60000) + ">"]) extract(src, "a.tsx");
+  for (const src of ["<Route ".repeat(100000), "<Route x ".repeat(60000) + ">", "<Stack.Screen ".repeat(100000), "<Tab.Screen x ".repeat(60000) + ">"]) extract(src, "a.tsx");
   assert.ok(Date.now() - started < 2000, "hostile Route tags should not stall record");
 });
 

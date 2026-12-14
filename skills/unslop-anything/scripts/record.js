@@ -116,7 +116,8 @@ function closureBody(code, at) {
   return code.slice(at + head[0].length, at + 200);
 }
 
-function routeTagProps(code, from) {
+function routeTagProps(code, from, prop = "path") {
+  const before = new RegExp(String.raw`\b${prop}\s*=\s*$`);
   let top = "";
   let depth = 0;
   let q = "";
@@ -142,7 +143,7 @@ function routeTagProps(code, from) {
     }
 
     if(ch === '"' || ch === "'" || ch === "`") {
-      keepQ = (depth === 0 && /\bpath\s*=\s*$/.test(top)) || keepBrace;
+      keepQ = (depth === 0 && before.test(top)) || keepBrace;
       if(keepQ) top += ch;
       q = ch;
       continue;
@@ -150,7 +151,7 @@ function routeTagProps(code, from) {
 
     if(ch === "{") {
       if(depth === 0) {
-        keepBrace = /\bpath\s*=\s*$/.test(top);
+        keepBrace = before.test(top);
       }
 
       if(keepBrace) top += ch;
@@ -313,20 +314,26 @@ function extract(text, file) {
 
   if (stack === "web" || stack === "js") each(/(?<![\w:.-])id\s*=\s*\{?\s*["'`]([^"'`\s{}$]+)["'`]/, (m) => add("id", m[1], m.index));
 
-  let routeUnclosed = false;
-  let routeEnd = -1;
-  each(/<Route\b(?=[\s/>])/, (m) => {
-    if(routeUnclosed || m.index < routeEnd) return;
-    const tag = routeTagProps(code, m.index + m[0].length);
-    if(!tag) {
-      routeUnclosed = true;
-      return;
-    }
+  // <Route path="..."> and React Navigation's <Stack.Screen name="..."> for any navigator (issue #1632)
+  const tagRoutes = (re, prop) => {
+    const value = new RegExp(String.raw`(?:^|\s)${prop}\s*=\s*\{?\s*["'\x60]([^"'\x60]*)["'\x60]`);
+    let unclosed = false;
+    let end = -1;
+    each(re, (m) => {
+      if(unclosed || m.index < end) return;
+      const tag = routeTagProps(code, m.index + m[0].length, prop);
+      if(!tag) {
+        unclosed = true;
+        return;
+      }
 
-    routeEnd = tag.end;
-    const p = /(?:^|\s)path\s*=\s*\{?\s*["'`]([^"'`]*)["'`]/.exec(tag.top);
-    if(p) add("route", p[1], m.index);
-  });
+      end = tag.end;
+      const p = value.exec(tag.top);
+      if(p) add("route", p[1], m.index);
+    });
+  };
+  tagRoutes(/<Route\b(?=[\s/>])/, "path");
+  tagRoutes(/<[A-Za-z_$][\w$]*\.Screen(?=[\s/>])/, "name");
   each(/\bpath\s*:\s*["'`]([^"'`]*)["'`]/, (m) => add("route", m[1], m.index));
   each(/\bcomposable\(\s*(?:route\s*=\s*)?["']([^"']+)["']/, (m) => add("route", m[1], m.index));
 
