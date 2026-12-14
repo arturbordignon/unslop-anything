@@ -44,8 +44,15 @@ test("record reads links, fields, handlers, test ids, ids and routes in web mark
   );
   assert.deepStrictEqual(
     values("<a href=/search?q=one>x</a>\n<a class=\"x y\" href = /spaced >s</a>\n<input name=email/>\n<a href=/users/{{id}}>u</a>\n<div id=user${id}></div>\n", "index.html"),
-    ["field email", "link /search?q=one", "link /spaced"],
+    ["field email/", "link /search?q=one", "link /spaced"],
   );
+  // the walk steps over framework attributes and quoted values, reads every target in a tag,
+  // keeps a trailing slash and accepts the testID alias
+  assert.deepStrictEqual(
+    values('<input (input)="update($event)" name=email id=email>\n<div data-testid=primary data-cy=secondary testID=save></div>\n<a href=/docs/>d</a>\n<input title=" name=wrong " name=city>\n<a title="<b href=/nope" href=/yes>y</a>\n', "index.html"),
+    ["field city", "field email", "handler (input) update", "id email", "link /docs/", "link /yes", "testid primary", "testid save", "testid secondary"],
+  );
+  assert.deepStrictEqual(values("<a {...props} href=/orders data-testid={id} data-cy=row>x</a>\n", "a.svelte"), ["link /orders", "testid row"]);
   assert.deepStrictEqual(values("<a href={url}>x</a>\n<a :href=url>y</a>\n<script>\nlet href = url;\nlet href=url;\nlet id=count;\nif (a<b) { let href=x; }\n</script>\n", "a.vue"), []);
   assert.deepStrictEqual(values("<a href={url}>x</a>\n", "a.svelte"), []);
   assert.deepStrictEqual(
@@ -63,6 +70,7 @@ test("record reads where a form posts as a link", () => {
   assert.deepStrictEqual(values('<form action="/api/subscribe" method="POST"></form>\n', "a.html"), ["link /api/subscribe"]);
   const started = Date.now();
   for (const src of ['<form action="'.repeat(100000), 'formAction={"/a'.repeat(100000)]) extract(src, "a.tsx");
+  for (const src of ["<a " + "x=y ".repeat(50000), "<a x='".repeat(60000), "<a {".repeat(60000), '<a title="' + "<b ".repeat(80000)]) extract(src, "a.html");
   assert.ok(Date.now() - started < 2000, "hostile form actions should not stall record");
 });
 

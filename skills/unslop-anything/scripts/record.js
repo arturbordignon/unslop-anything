@@ -313,22 +313,71 @@ function extract(text, file) {
 
   if (stack === "web" || stack === "js") each(/(?<![\w:.-])id\s*=\s*\{?\s*["'`]([^"'`\s{}$]+)["'`]/, (m) => add("id", m[1], m.index));
 
-  // #1622: HTML also allows an unquoted value (href=/orders), which ends at whitespace or `>`.
-  // It is read only inside a tag, attribute by attribute, so a script's `let href=url;` and a
-  // bound `:href=url` are not read as one. A value holding a template expression (`{url}`,
-  // `/users/{{id}}`, `user${id}`) is skipped whole rather than recorded by its prefix.
+  // #1622: HTML also allows an unquoted value (href=/orders), which runs to whitespace or `>`.
+  // Each tag is walked attribute by attribute, stepping over quoted values and framework syntax
+  // ((input)="...", [prop]="...", {...props}), so a script's `let href=url;` is never read as one.
+  // A value holding a template expression (`{url}`, `/users/{{id}}`, `user${id}`) is skipped
+  // whole rather than recorded by its prefix.
   if (stack === "web") {
-    const attr = String.raw`[^\s"'\x60<>=/(){};]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'\x60<>]+))?`;
-    const inTag = (tags, names) => new RegExp(String.raw`<(?:${tags})(?:\s+${attr})*?\s+(?:${names})\s*=\s*([^\s"'\x60<>]+?)(?=\/?>|\s)`);
-    const unquoted = (kind, tags, names, skip = /[{}]/) => each(inTag(tags, names), (m) => {
-      if (!skip.test(m[1])) add(kind, m[1], m.index);
-    });
-    const anyTag = String.raw`[A-Za-z][\w:.-]*`;
-    unquoted("link", anyTag, "href");
-    unquoted("link", anyTag, "action|formaction", /[{}]|^#/);
-    unquoted("field", "input|select|textarea", "name");
-    unquoted("testid", anyTag, "data-testid|data-test-id|data-test|data-cy");
-    unquoted("id", anyTag, "id", /[{}$]/);
+    const kinds = { href: "link", action: "link", formaction: "link", id: "id" };
+    for (const name of ["data-testid", "data-test-id", "data-test", "data-cy", "testid"]) kinds[name] = "testid";
+    const fieldTags = new Set(["input", "select", "textarea"]);
+    const noClose = {};
+    let ends;
+    const skipBraces = (at) => {
+      ends ??= braceEnds(code);
+      const end = ends.get(at);
+      return end === undefined ? -1 : end + 1;
+    };
+    const tagStart = /<([A-Za-z][\w:.-]*)(?=[\s/>])/g;
+    for (let m; (m = tagStart.exec(code)); ) {
+      const tag = m[1].toLowerCase();
+      let i = tagStart.lastIndex;
+      while (i < code.length) {
+        while (i < code.length && /[\s/]/.test(code[i])) i++;
+        if (i >= code.length || code[i] === ">" || code[i] === "<") break;
+        if (code[i] === "{") {
+          i = skipBraces(i);
+          if (i < 0) break;
+          continue;
+        }
+        const nameStart = i;
+        while (i < code.length && !/[\s"'`<>=/{};]/.test(code[i])) i++;
+        // a quote, `=`, `;` or `}` where a name should be: this is not markup
+        if (i === nameStart) break;
+        const name = code.slice(nameStart, i).toLowerCase();
+        let j = i;
+        while (j < code.length && /\s/.test(code[j])) j++;
+        if (code[j] !== "=") continue;
+        j++;
+        while (j < code.length && /\s/.test(code[j])) j++;
+        const q = code[j];
+        if (q === '"' || q === "'" || q === "`") {
+          const close = j < (noClose[q] ?? Infinity) ? code.indexOf(q, j + 1) : -1;
+          if (close < 0) {
+            noClose[q] = Math.min(noClose[q] ?? Infinity, j);
+            break;
+          }
+          i = close + 1;
+          continue;
+        }
+        if (q === "{") {
+          i = skipBraces(j);
+          if (i < 0) break;
+          continue;
+        }
+        const valueStart = j;
+        while (j < code.length && !/[\s>]/.test(code[j])) j++;
+        i = j;
+        const value = code.slice(valueStart, j);
+        const kind = name === "name" ? (fieldTags.has(tag) ? "field" : null) : kinds[name];
+        if (!kind || /[{}"'`<]/.test(value) || (kind === "id" && value.includes("$"))) continue;
+        if ((name === "action" || name === "formaction") && value.startsWith("#")) continue;
+        add(kind, value, nameStart);
+      }
+      // what the walk read belongs to this tag: a `<` inside a value starts no tag
+      if (i > tagStart.lastIndex) tagStart.lastIndex = i;
+    }
   }
 
   let routeUnclosed = false;
