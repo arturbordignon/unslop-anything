@@ -1071,6 +1071,10 @@ test("heavy-weight flags the first black weight in a file, on every stack", () =
     ["<style>h1 { font-weight: var(--font-weight-black); }</style>", "Hero.vue"],
     ["const Title = styled.h1`font-weight: theme(fontWeight.black);`;", "Hero.tsx"],
     ['const s = StyleSheet.create({ title: { fontWeight: "900" } });', "Orders.tsx"],
+    ['<TextView android:textFontWeight="900" />', "title.xml"],
+    // a text appearance sets the weight as a style item (issue #1629)
+    ['<resources>\n  <style name="TextAppearance.App.Headline">\n    <item name="android:textFontWeight">900</item>\n  </style>\n</resources>', "styles.xml"],
+    ['<resources>\n  <style name="Title"><item name = "android:textFontWeight" >\n    900\n  </item></style>\n</resources>', "styles.xml"],
   ]) assert.ok(flags("heavy-weight", src, file), src);
   for (const [src, file] of [
     ['<h1 className="font-semibold">Orders</h1>', "Orders.tsx"],
@@ -1081,6 +1085,9 @@ test("heavy-weight flags the first black weight in a file, on every stack", () =
     ["h1 { font-weight: var(--font-weight-bold); }", "app.css"],
     ["h1 { font-weight: var(--my-weight); }", "app.css"],
     ["Text('x', style: TextStyle(fontWeight: FontWeight.w700))", "orders.dart"],
+    ['<TextView android:textFontWeight="700" />', "title.xml"],
+    ['<resources>\n  <style name="Title"><item name="android:textFontWeight">700</item></style>\n</resources>', "styles.xml"],
+    ['<resources>\n  <style name="Title"><item name="android:textStyle">bold</item><item name="fontWeight">900</item></style>\n</resources>', "styles.xml"],
   ]) assert.ok(!flags("heavy-weight", src, file), src);
 });
 
