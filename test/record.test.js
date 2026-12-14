@@ -36,7 +36,32 @@ test("record reads links, fields, handlers, test ids, ids and routes in web mark
     values('<Button onClick={() => save(id)} testID="save">Save</Button>\n<Route path="/orders" element={<Orders />} />\nrouter.push("/home");\n<input {...register("city")} />\n', "a.tsx"),
     ["field city", "handler onClick save", "link /home", "route /orders", "testid save"],
   );
+  // #1626: a leading preventDefault()/stopPropagation() on the parameter names the call after it.
+  assert.deepStrictEqual(
+    values('<form onSubmit={(e) => { e.preventDefault(); login(); }}>x</form>\n<button onClick={(event) => { event.stopPropagation(); remove(id); }}>x</button>\n<a onClick={function (evt) { evt.preventDefault()\n  open(); }}>x</a>\n', "a.tsx"),
+    ["handler onClick open", "handler onClick remove", "handler onSubmit login"],
+  );
+  // Only a call on the handler's own parameter is skipped, and `?.` is read too.
+  assert.deepStrictEqual(values('<form onSubmit={(e) => { form.preventDefault(); save(); }}>x</form>\n', "a.tsx"), ["handler onSubmit form.preventDefault"]);
+  assert.deepStrictEqual(values('<form onSubmit={(e: FormEvent) => { e?.preventDefault(); login(); }}>x</form>\n', "a.tsx"), ["handler onSubmit login"]);
+  assert.deepStrictEqual(values('<form onSubmit={e => { e.preventDefault?.(); login(); }}>x</form>\n', "a.tsx"), ["handler onSubmit login"]);
+  // A body that only cancels the event still saves it, as before.
+  assert.deepStrictEqual(values('<form onSubmit={(e) => { e.preventDefault(); }}>x</form>\n', "a.tsx"), ["handler onSubmit e.preventDefault"]);
   assert.deepStrictEqual(values("<button (click)=\"palette.toggle()\" [routerLink]=\"'/docs'\">x</button>\n", "a.component.html"), ["handler (click) palette.toggle"]);
+  // Angular's array routerLink is read by its first quoted segment, never as `[` (issue #1623)
+  assert.deepStrictEqual(
+    values("<a [routerLink]=\"['/orders']\">Orders</a>\n<a [routerLink]=\"['/settings']\">Settings</a>\n<a [routerLink]=\"['/orders', id]\">Order</a>\n<a [routerLink]='[\"/billing\"]'>Billing</a>\n", "nav.component.html"),
+    ["link /billing", "link /orders", "link /orders", "link /settings"],
+  );
+  assert.deepStrictEqual(values("<a [routerLink]=\"[base, 'edit']\">x</a>\n", "a.component.html"), []);
+  // other link attributes keep values that start with `[`
+  assert.deepStrictEqual(values('<a href="[guide].html">Guide</a>\n<a routerLink="[docs]">Docs</a>\n', "a.component.html"), ["link [docs]", "link [guide].html"]);
+  // Alpine's x-on:click, Livewire's wire:click and Qwik's onClick$ (issue #1628); Livewire's own directives are not handlers
+  assert.deepStrictEqual(
+    values('<button @click="save()">Save</button>\n<button x-on:click="publish()">Publish</button>\n<form x-on:submit.prevent="send()"></form>\n<button wire:click="archive">Archive</button>\n<input wire:model="email" wire:key="row" wire:loading.attr="disabled">\n', "index.html"),
+    ["handler @click save", "handler wire:click archive", "handler x-on:click publish", "handler x-on:submit.prevent send"],
+  );
+  assert.deepStrictEqual(values("export const Cart = component$(() => <button onClick$={() => checkout()}>Pay</button>);\n", "Cart.tsx"), ["handler onClick$ checkout"]);
   assert.deepStrictEqual(
     values('<Route element={<Orders path="/fake" />} path="/orders" />\n<Route loader={() => load()} path={"/billing"} />\n<Route title="path=\'/nope\'" path="/settings" />\n', "a.tsx"),
     ["route /billing", "route /orders", "route /settings"],
