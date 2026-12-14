@@ -111,6 +111,15 @@ test("record reads native handlers, test tags and routes", () => {
   assert.deepStrictEqual(values('Button(action: save) { Text("Save") }\n.accessibilityIdentifier("saveButton")\n.onTapGesture { viewModel.open() }\n', "a.swift"), ["handler action save", "handler onTapGesture viewModel.open", "testid saveButton"]);
   assert.deepStrictEqual(values('saveButton.accessibilityIdentifier = "loginButton"\n', "a.swift"), ["testid loginButton"]);
   assert.deepStrictEqual(values('ElevatedButton(onPressed: _submit, key: Key("submit"), child: Text("Go"))\nGoRoute(path: "/home")\n', "a.dart"), ["handler onPressed _submit", "route /home", "testid submit"]);
+  // Flutter's named route table: the map's own string keys, not strings inside a builder (issue #1634)
+  assert.deepStrictEqual(
+    values("MaterialApp(\n  routes: {\n    '/': (context) => const HomePage(),\n    '/settings': (context) => const SettingsPage(),\n  },\n)\nTextButton(onPressed: () => Navigator.pushNamed(context, '/settings'), child: Text('Settings'))\n", "main.dart"),
+    ["handler onPressed Navigator.pushNamed", "link /settings", "route /", "route /settings"],
+  );
+  assert.deepStrictEqual(
+    values("CupertinoApp(routes: <String, WidgetBuilder>{\n  \"/orders\": (context) => OrdersPage(tabs: {'nope': 1}),\n  r'/raw': (_) => Raw(),\n  '/user/$id': (_) => User(),\n  Routes.home: (_) => Home(),\n  '/about': (c) { return Text('/inner: x'); },\n})\nfinal counts = {'a': 1};\n", "main.dart"),
+    ["route /about", "route /orders", "route /raw"],
+  );
   assert.deepStrictEqual(values('composable("orders") { }\nButton(onClick = { viewModel.pay() }, modifier = Modifier.testTag("pay"))\nBox(Modifier.semantics { testTag = "summary" })\n', "a.kt"), ["handler onClick viewModel.pay", "route orders", "testid pay", "testid summary"]);
   const testTagStarted = Date.now();
   for (const src of ['testTag = "'.repeat(100000), "accessibilityIdentifier = " + "a".repeat(500000)]) extract(src, "a.kt");
@@ -156,7 +165,7 @@ test("record reads native handlers, test tags and routes", () => {
   const tasked = 'TextField("Search", text: $query)\n  .onSubmit { Task { await viewModel.search() } }\n  .onSubmit(of: .text) { try! viewModel.validate() }\nList(viewModel.results) { Text($0.name) }\n  .refreshable { try await viewModel.reload() }\nButton("Save") { Task { await viewModel.save() } }\n';
   assert.deepStrictEqual(values(tasked, "SearchView.swift"), ["handler action viewModel.save", "handler onSubmit viewModel.search", "handler onSubmit viewModel.validate", "handler refreshable viewModel.reload"]);
   const started = Date.now();
-  for (const src of ["onPressed: (".repeat(100000), "onPressed: (" + "a".repeat(500000) + ") => x()", "onTap: () async => ".repeat(50000)]) extract(src, "a.dart");
+  for (const src of ["onPressed: (".repeat(100000), "onPressed: (" + "a".repeat(500000) + ") => x()", "onTap: () async => ".repeat(50000), "routes: {".repeat(100000), "routes: {".repeat(50000) + "}".repeat(50000), "routes: {" + "'a".repeat(200000) + "}"]) extract(src, "a.dart");
   for (const src of ["Button(".repeat(100000), "Button {".repeat(100000), 'Button("a") { '.repeat(50000), "Button((".repeat(100000), ".onSubmit {".repeat(100000), ".refreshable { ".repeat(80000)]) extract(src, "a.swift");
   assert.ok(Date.now() - started < 2000, "hostile closures should not stall record");
 });
