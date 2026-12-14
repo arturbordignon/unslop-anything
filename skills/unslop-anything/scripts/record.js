@@ -3,7 +3,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { walk, loadConfig, ignoredPath, stackForFile, blankComments, blankTemplateComments, commentStack } = require("./detect.js");
+const { walk, loadConfig, ignoredPath, stackForFile, blankComments, blankTemplateComments, commentStack, stringLiterals, dartRawQuote } = require("./detect.js");
 
 const BRACE_LIMIT = 4000;
 
@@ -331,34 +331,53 @@ function extract(text, file) {
   each(/\bcomposable\(\s*(?:route\s*=\s*)?["']([^"']+)["']/, (m) => add("route", m[1], m.index));
 
   // #1634: Flutter's named route table, MaterialApp(routes: {'/settings': (context) => ...}).
-  // Only the map's own string keys count, not strings inside a route's builder.
-  if (stack === "dart") {
-    let ends;
-    each(/\broutes\s*:\s*(?:const\s+)?(?:<[^<>{}]*>\s*)?\{/, (m) => {
+  // Strings are masked first, so builder text can neither start a table nor move its braces,
+  // and each map's own entries are walked once, jumping over nested brackets, so the work
+  // stays linear however large the table is. Only the map's own string keys count.
+  if (stack === "dart" && /\broutes\s*:/.test(code)) {
+    const literalAt = new Map();
+    const masked = code.split("");
+    for (const lit of stringLiterals(code, "dart")) {
+      const end = lit.closed ? lit.from + lit.contents.length + (lit.from - lit.start) : lit.from + lit.contents.length;
+      literalAt.set(lit.start, { lit, end });
+      for (let k = lit.start; k < end; k++) if (masked[k] !== "\n") masked[k] = " ";
+    }
+    const text = masked.join("");
+    const pairs = new Map();
+    const opens = [];
+    const closer = { "(": ")", "[": "]", "{": "}" };
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (closer[ch]) opens.push(i);
+      else if ((ch === ")" || ch === "]" || ch === "}") && opens.length && closer[text[opens[opens.length - 1]]] === ch) pairs.set(opens.pop(), i);
+    }
+    const table = /\broutes\s*:\s*(?:const\s+)?(?:<[^<>{}]*>\s*)?\{/g;
+    for (let m; (m = table.exec(text)); ) {
       const open = m.index + m[0].length - 1;
-      ends ??= braceEnds(code);
-      const end = ends.get(open);
-      if (end === undefined) return;
-      let depth = 0;
+      const end = pairs.get(open);
+      if (end === undefined) continue;
       let entryStart = true;
       for (let i = open + 1; i < end; i++) {
-        const ch = code[i];
-        if (ch === "r" && entryStart && depth === 0 && /["']/.test(code[i + 1] ?? "")) continue;
-        if (ch === '"' || ch === "'") {
-          let j = i + 1;
-          while (j < end && code[j] !== ch) j += code[j] === "\\" ? 2 : 1;
-          if (depth === 0 && entryStart && /^\s*:/.test(code.slice(j + 1, j + 41))) {
-            const key = code.slice(i + 1, j);
-            if (!key.includes("$")) add("route", key, i);
+        const found = literalAt.get(i);
+        if (found) {
+          let j = found.end;
+          while (j < end && /\s/.test(text[j])) j++;
+          // a raw key (r'/price/$usd') keeps its `$`; an ordinary one interpolates, so it is skipped
+          if (entryStart && found.lit.closed && text[j] === ":" && (dartRawQuote(code, i) || !found.lit.contents.includes("$"))) {
+            add("route", found.lit.contents, i);
           }
           entryStart = false;
-          i = j;
-        } else if (ch === "(" || ch === "[" || ch === "{") depth++;
-        else if (ch === ")" || ch === "]" || ch === "}") depth--;
-        else if (ch === "," && depth === 0) entryStart = true;
-        else if (!/\s/.test(ch)) entryStart = false;
+          i = found.end - 1;
+        } else if (pairs.has(i)) {
+          entryStart = false;
+          i = pairs.get(i);
+        } else if (text[i] === ",") {
+          entryStart = true;
+        } else if (!/\s/.test(text[i]) && !(text[i] === "r" && literalAt.has(i + 1))) {
+          entryStart = false;
+        }
       }
-    });
+    }
   }
 
   return items;
