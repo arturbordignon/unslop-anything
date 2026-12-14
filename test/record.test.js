@@ -43,6 +43,11 @@ test("record reads links, fields, handlers, test ids, ids and routes in web mark
     ["link Profile", "route Feed", "route Home", "route Modal", "route Profile", "route Settings"],
   );
   assert.deepStrictEqual(values('<Screen name="x" />\n<Stack.ScreenGroup name="g" />\n<Card name="c" />\n<Stack.Screen component={X} />\n', "App.tsx"), []);
+  // the whole prop name counts (data-name is not name), and a prop may follow a braced value with no space
+  assert.deepStrictEqual(
+    values('<Stack.Screen data-name={<Ghost name="Ghost" />} name="Home" />\n<Stack.Screen component={Feed}name="Feed" />\n<Route data-path={<X path="/ghost" />} path="/orders" />\n<Route element={<Billing />}path="/billing" />\n', "App.tsx"),
+    ["route /billing", "route /orders", "route Feed", "route Home"],
+  );
   assert.deepStrictEqual(
     values('<Route element={<Orders path="/fake" />} path="/orders" />\n<Route loader={() => load()} path={"/billing"} />\n<Route title="path=\'/nope\'" path="/settings" />\n', "a.tsx"),
     ["route /billing", "route /orders", "route /settings"],

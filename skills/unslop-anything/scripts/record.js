@@ -117,7 +117,8 @@ function closureBody(code, at) {
 }
 
 function routeTagProps(code, from, prop = "path") {
-  const before = new RegExp(String.raw`\b${prop}\s*=\s*$`);
+  // the whole attribute name: `data-name=` is not `name=` (issue #1632)
+  const before = new RegExp(String.raw`(?:^|\s)${prop}\s*=\s*$`);
   let top = "";
   let depth = 0;
   let q = "";
@@ -165,6 +166,9 @@ function routeTagProps(code, from, prop = "path") {
         if(keepBrace) {
           top += ch;
           if(depth === 0) keepBrace = false;
+        } else if(depth === 0) {
+          // JSX allows `component={Home}name="Home"`: keep the props apart once the value is dropped
+          top += " ";
         }
       }
 
