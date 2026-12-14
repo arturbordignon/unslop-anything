@@ -3,7 +3,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { walk, loadConfig, ignoredPath, stackForFile, blankComments, blankTemplateComments, commentStack } = require("./detect.js");
+const { walk, loadConfig, ignoredPath, stackForFile, blankComments, blankTemplateComments, commentStack, stringLiterals, dartRawQuote } = require("./detect.js");
 
 const BRACE_LIMIT = 4000;
 
@@ -51,6 +51,16 @@ function callee(expression) {
     .replace(/^(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*=>\s*\{?\s*/, "")
     .replace(/^function\s*\w*\s*\([^()]*\)\s*\{\s*/, "")
     .replace(/^\{\s*/, "");
+  // #1626: a leading e.preventDefault(); or event.stopPropagation(); on the handler's own
+  // parameter is not the work the handler does, so name the call after it. Alone, it is still named.
+  const param = /^(?:async\s+)?(?:function\s*\w*\s*)?\(\s*([A-Za-z_$][\w$]*)|^(?:async\s+)?([A-Za-z_$][\w$]*)\s*=>/.exec(expression.trim());
+  const event = param && (param[1] || param[2]);
+  if (event && event !== "function") {
+    const cancel = new RegExp(`^${event.replace(/\$/g, "\\$")}\\??\\.(?:preventDefault|stopPropagation)(?:\\?\\.)?\\s*\\(\\s*\\)\\s*(?:;\\s*|\\n\\s*)(?=[^\\s}])`);
+    for (let lead; (lead = cancel.exec(body)); ) {
+      body = body.slice(lead[0].length);
+    }
+  }
   // #1556: a Swift handler wraps its call in try/await and often a Task,
   // so strip those prefixes to reach the call itself
   for(let prev = ""; prev !== body; ) {
@@ -139,7 +149,9 @@ function closureBody(code, at) {
   return code.slice(at + head[0].length, at + 200);
 }
 
-function routeTagProps(code, from) {
+function routeTagProps(code, from, prop = "path") {
+  // the whole attribute name: `data-name=` is not `name=` (issue #1632)
+  const before = new RegExp(String.raw`(?:^|\s)${prop}\s*=\s*$`);
   let top = "";
   let depth = 0;
   let q = "";
@@ -165,7 +177,7 @@ function routeTagProps(code, from) {
     }
 
     if(ch === '"' || ch === "'" || ch === "`") {
-      keepQ = (depth === 0 && /\bpath\s*=\s*$/.test(top)) || keepBrace;
+      keepQ = (depth === 0 && before.test(top)) || keepBrace;
       if(keepQ) top += ch;
       q = ch;
       continue;
@@ -173,7 +185,7 @@ function routeTagProps(code, from) {
 
     if(ch === "{") {
       if(depth === 0) {
-        keepBrace = /\bpath\s*=\s*$/.test(top);
+        keepBrace = before.test(top);
       }
 
       if(keepBrace) top += ch;
@@ -187,6 +199,9 @@ function routeTagProps(code, from) {
         if(keepBrace) {
           top += ch;
           if(depth === 0) keepBrace = false;
+        } else if(depth === 0) {
+          // JSX allows `component={Home}name="Home"`: keep the props apart once the value is dropped
+          top += " ";
         }
       }
 
@@ -236,7 +251,11 @@ function extract(text, file) {
     }
   };
 
-  each(/(?<![\w:-])(?:href|to|routerLink|:href|:to|\[routerLink\])\s*=\s*\{?\s*["'`]([^"'`\s{}]+)["'`]/, (m) => add("link", m[1], m.index));
+  each(/(?<![\w:-])(?:href|to|routerLink|:href|:to)\s*=\s*\{?\s*["'`]([^"'`\s{}]+)["'`]/, (m) => add("link", m[1], m.index));
+  // a bound [routerLink] value starting with `[` is Angular's array form, read below (issue #1623)
+  each(/(?<![\w:-])\[routerLink\]\s*=\s*\{?\s*["'`]([^"'`\s{}[][^"'`\s{}]*)["'`]/, (m) => add("link", m[1], m.index));
+  // #1623: [routerLink]="['/orders', id]" links to its first quoted segment
+  each(/(?<![\w:-])\[routerLink\]\s*=\s*["']\s*\[\s*["'`]([^"'`\s{}]+)["'`]/, (m) => add("link", m[1], m.index));
   each(/(?:\b(?:navigate|navigateByUrl|navigateTo)|(?<![\w$])(?:\$?\w*[Rr]outer|navigation|history)\s*\??\.\s*(?:push|replace))\s*\(\s*\[?\s*["'`]([^"'`\s]+)["'`]/, (m) => add("link", m[1], m.index));
 
   // SvelteKit's goto, only where it comes from $app/navigation
@@ -254,7 +273,11 @@ function extract(text, file) {
   each(/(?<![\w-])(?:formControlName|v-model(?:\.[\w]+)?|\[\(ngModel\)\]|bind:value|bind:checked)\s*=\s*\{?\s*["'`]?([\w$.[\]]+)/, (m) => add("field", m[1], m.index));
   each(/\bregister\(\s*["'`]([^"'`]+)["'`]/, (m) => add("field", m[1], m.index));
 
-  const handlerAttr = stack === "web" ? /(?<![\w.:-])(on[A-Z]\w*|on[a-z]{4,}|@[a-z][\w.:-]*|v-on:[a-z][\w.-]*|on:[a-z][\w|]*|\([a-z][\w.]*\))\s*=\s*/ : /(?<![\w.:-])(on[A-Z]\w*|@[a-z][\w.:-]*|v-on:[a-z][\w.-]*|on:[a-z][\w|]*|\([a-z][\w.]*\))\s*=\s*/;
+  // #1628: Qwik's onClick$, Alpine's x-on:click and Livewire's wire:click, as detect's clickable-div reads them.
+  // Livewire's own directives (wire:model, wire:key, wire:loading, ...) are not events.
+  const wire = String.raw`wire:(?!(?:model|key|loading|target|navigate|ignore|dirty|offline|transition|stream|replace|confirm|show|text|cloak|current|ref|id)(?![\w-]))[a-z][\w.-]*`;
+  const handlerNames = String.raw`on[A-Z]\w*\$?|@[a-z][\w.:-]*|v-on:[a-z][\w.-]*|x-on:[a-z][\w.:-]*|${wire}|on:[a-z][\w|]*|\([a-z][\w.]*\)`;
+  const handlerAttr = new RegExp(String.raw`(?<![\w.:-])(${stack === "web" ? `${handlerNames}|on[a-z]{4,}` : handlerNames})\s*=\s*`);
   if (stack === "js" || stack === "web") each(handlerAttr, (m) => {
     const value = valueAfter(code, m.index + m[0].length);
     const name = value == null ? null : callee(value);
@@ -294,6 +317,9 @@ function extract(text, file) {
     // #1556: SwiftUI's .onSubmit and .refreshable are modifiers, so the dot
     // is required; a plain `let refreshable = ...` is not a handler
     if (stack === "swift") {
+      // #1630: UIKit's addTarget(self, action: #selector(logIn), for: ...) and UIBarButtonItem's action:,
+      // by method name: #selector(self.logIn) and #selector(resetPassword(_:)) record logIn and resetPassword
+      each(/\baction\s*:\s*#selector\s*\(\s*(?:[A-Za-z_]\w*\s*\.\s*)*([A-Za-z_]\w*)/, (m) => add("handler", `action ${m[1]}`, m.index));
       let ends;
       each(/\.\s*(onSubmit|refreshable)\b\s*(?=[{(])/, (m) => {
         const at = m.index + m[0].length;
@@ -404,22 +430,85 @@ function extract(text, file) {
     }
   }
 
-  let routeUnclosed = false;
-  let routeEnd = -1;
-  each(/<Route\b(?=[\s/>])/, (m) => {
-    if(routeUnclosed || m.index < routeEnd) return;
-    const tag = routeTagProps(code, m.index + m[0].length);
-    if(!tag) {
-      routeUnclosed = true;
-      return;
-    }
+  // #1636: an Android XML layout declares its view ids (@+id/x or @id/x) and android:onClick methods;
+  // an id that is only referenced, like layout_constraintTop_toBottomOf="@id/x", is not a declaration
+  if (stack === "xml") {
+    each(/(?<![\w:.-])android:id\s*=\s*["']@\+?id\/([\w.]+)["']/, (m) => add("id", m[1], m.index));
+    each(/(?<![\w:.-])android:onClick\s*=\s*["']([A-Za-z_]\w*)["']/, (m) => add("handler", `android:onClick ${m[1]}`, m.index));
+  }
 
-    routeEnd = tag.end;
-    const p = /(?:^|\s)path\s*=\s*\{?\s*["'`]([^"'`]*)["'`]/.exec(tag.top);
-    if(p) add("route", p[1], m.index);
-  });
+  // <Route path="..."> and React Navigation's <Stack.Screen name="..."> for any navigator (issue #1632)
+  const tagRoutes = (re, prop) => {
+    const value = new RegExp(String.raw`(?:^|\s)${prop}\s*=\s*\{?\s*["'\x60]([^"'\x60]*)["'\x60]`);
+    let unclosed = false;
+    let end = -1;
+    each(re, (m) => {
+      if(unclosed || m.index < end) return;
+      const tag = routeTagProps(code, m.index + m[0].length, prop);
+      if(!tag) {
+        unclosed = true;
+        return;
+      }
+
+      end = tag.end;
+      const p = value.exec(tag.top);
+      if(p) add("route", p[1], m.index);
+    });
+  };
+  tagRoutes(/<Route\b(?=[\s/>])/, "path");
+  tagRoutes(/<[A-Za-z_$][\w$]*\.Screen(?=[\s/>])/, "name");
   each(/\bpath\s*:\s*["'`]([^"'`]*)["'`]/, (m) => add("route", m[1], m.index));
   each(/\bcomposable\(\s*(?:route\s*=\s*)?["']([^"']+)["']/, (m) => add("route", m[1], m.index));
+
+  // #1634: Flutter's named route table, MaterialApp(routes: {'/settings': (context) => ...}).
+  // Strings are masked first, so builder text can neither start a table nor move its braces,
+  // and each map's own entries are walked once, jumping over nested brackets, so the work
+  // stays linear however large the table is. Only the map's own string keys count.
+  if (stack === "dart" && /\broutes\s*:/.test(code)) {
+    const literalAt = new Map();
+    const masked = code.split("");
+    for (const lit of stringLiterals(code, "dart")) {
+      const end = lit.closed ? lit.from + lit.contents.length + (lit.from - lit.start) : lit.from + lit.contents.length;
+      literalAt.set(lit.start, { lit, end });
+      for (let k = lit.start; k < end; k++) if (masked[k] !== "\n") masked[k] = " ";
+    }
+    const text = masked.join("");
+    const pairs = new Map();
+    const opens = [];
+    const closer = { "(": ")", "[": "]", "{": "}" };
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (closer[ch]) opens.push(i);
+      else if ((ch === ")" || ch === "]" || ch === "}") && opens.length && closer[text[opens[opens.length - 1]]] === ch) pairs.set(opens.pop(), i);
+    }
+    const table = /\broutes\s*:\s*(?:const\s+)?(?:<[^<>{}]*>\s*)?\{/g;
+    for (let m; (m = table.exec(text)); ) {
+      const open = m.index + m[0].length - 1;
+      const end = pairs.get(open);
+      if (end === undefined) continue;
+      let entryStart = true;
+      for (let i = open + 1; i < end; i++) {
+        const found = literalAt.get(i);
+        if (found) {
+          let j = found.end;
+          while (j < end && /\s/.test(text[j])) j++;
+          // a raw key (r'/price/$usd') keeps its `$`; an ordinary one interpolates, so it is skipped
+          if (entryStart && found.lit.closed && text[j] === ":" && (dartRawQuote(code, i) || !found.lit.contents.includes("$"))) {
+            add("route", found.lit.contents, i);
+          }
+          entryStart = false;
+          i = found.end - 1;
+        } else if (pairs.has(i)) {
+          entryStart = false;
+          i = pairs.get(i);
+        } else if (text[i] === ",") {
+          entryStart = true;
+        } else if (!/\s/.test(text[i]) && !(text[i] === "r" && literalAt.has(i + 1))) {
+          entryStart = false;
+        }
+      }
+    }
+  }
 
   return items;
 }
