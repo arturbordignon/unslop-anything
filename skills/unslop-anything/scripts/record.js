@@ -231,7 +231,11 @@ function extract(text, file) {
   each(/(?<![\w-])(?:formControlName|v-model(?:\.[\w]+)?|\[\(ngModel\)\]|bind:value|bind:checked)\s*=\s*\{?\s*["'`]?([\w$.[\]]+)/, (m) => add("field", m[1], m.index));
   each(/\bregister\(\s*["'`]([^"'`]+)["'`]/, (m) => add("field", m[1], m.index));
 
-  const handlerAttr = stack === "web" ? /(?<![\w.:-])(on[A-Z]\w*|on[a-z]{4,}|@[a-z][\w.:-]*|v-on:[a-z][\w.-]*|on:[a-z][\w|]*|\([a-z][\w.]*\))\s*=\s*/ : /(?<![\w.:-])(on[A-Z]\w*|@[a-z][\w.:-]*|v-on:[a-z][\w.-]*|on:[a-z][\w|]*|\([a-z][\w.]*\))\s*=\s*/;
+  // #1628: Qwik's onClick$, Alpine's x-on:click and Livewire's wire:click, as detect's clickable-div reads them.
+  // Livewire's own directives (wire:model, wire:key, wire:loading, ...) are not events.
+  const wire = String.raw`wire:(?!(?:model|key|loading|target|navigate|ignore|dirty|offline|transition|stream|replace|confirm|show|text|cloak|current|ref|id)(?![\w-]))[a-z][\w.-]*`;
+  const handlerNames = String.raw`on[A-Z]\w*\$?|@[a-z][\w.:-]*|v-on:[a-z][\w.-]*|x-on:[a-z][\w.:-]*|${wire}|on:[a-z][\w|]*|\([a-z][\w.]*\)`;
+  const handlerAttr = new RegExp(String.raw`(?<![\w.:-])(${stack === "web" ? `${handlerNames}|on[a-z]{4,}` : handlerNames})\s*=\s*`);
   if (stack === "js" || stack === "web") each(handlerAttr, (m) => {
     const value = valueAfter(code, m.index + m[0].length);
     const name = value == null ? null : callee(value);
