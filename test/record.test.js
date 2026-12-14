@@ -43,6 +43,8 @@ test("record reads links, fields, handlers, test ids, ids and routes in web mark
     ["link /billing", "link /orders", "link /orders", "link /settings"],
   );
   assert.deepStrictEqual(values("<a [routerLink]=\"[base, 'edit']\">x</a>\n", "a.component.html"), []);
+  // other link attributes keep values that start with `[`
+  assert.deepStrictEqual(values('<a href="[guide].html">Guide</a>\n<a routerLink="[docs]">Docs</a>\n', "a.component.html"), ["link [docs]", "link [guide].html"]);
   assert.deepStrictEqual(
     values('<Route element={<Orders path="/fake" />} path="/orders" />\n<Route loader={() => load()} path={"/billing"} />\n<Route title="path=\'/nope\'" path="/settings" />\n', "a.tsx"),
     ["route /billing", "route /orders", "route /settings"],
