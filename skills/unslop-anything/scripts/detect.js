@@ -6187,7 +6187,8 @@ const rules = [
           }
           return depth;
         };
-        for (const m of matches(/Text\(\s*"([^"\n]*)"(\.uppercased\(\s*\))?\s*\)/, code)) {
+        // #1633: Text(verbatim: "FEATURES") draws the same string without a localization lookup
+        for (const m of matches(/Text\(\s*(?:verbatim\s*:\s*)?"([^"\n]*)"(\.uppercased\(\s*\))?\s*\)/, code)) {
           const text = m[2] ? m[1].toUpperCase() : m[1];
           if (/[a-z]/.test(text) || (text.match(/[A-Z]/g) || []).length < 3) continue;
           // The modifier chain is the rest of the Text line plus the lines

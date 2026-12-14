@@ -7636,6 +7636,12 @@ test("tracked-caps-label catches SwiftUI caps and .uppercased() labels with trac
   // even when the literal is already in capitals.
   assert.deepStrictEqual(findings('Text("Overview")\n  .textCase(.uppercase)\n  .tracking(2)\n'), [2]);
   assert.deepStrictEqual(findings('Text("OVERVIEW").textCase(.uppercase).tracking(2)'), [1]);
+  // Text(verbatim:) draws the same label without a localization lookup (issue #1633)
+  assert.deepStrictEqual(findings('Text(verbatim: "FEATURES").font(.caption).tracking(2)'), [1]);
+  assert.deepStrictEqual(findings('Text(verbatim:"FEATURES")\n  .font(.caption)\n  .kerning(1.5)\n'), [1]);
+  assert.deepStrictEqual(findings('Text(verbatim: "Features".uppercased()).tracking(2)'), [1]);
+  assert.deepStrictEqual(findings('Text(verbatim: "Features").tracking(2)'), []);
+  assert.deepStrictEqual(findings('Text(verbatim: "FEATURES").tracking(0.5)'), []);
 });
 
 test("tracked-caps-label keeps SwiftUI spacing to the matched Text only (issue #702)", () => {
