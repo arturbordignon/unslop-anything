@@ -12390,6 +12390,12 @@ test("decorative-blob reads the native blurred circle (issue #982, #983, #984)",
   // A neutral fill and a small blur stay quiet.
   assert.deepStrictEqual(rulesFor("Circle().fill(Color.gray.opacity(0.2)).frame(width: 320, height: 320).blur(radius: 80)\n", "Hero.swift"), []);
   assert.deepStrictEqual(rulesFor("Circle().fill(Color.indigo).blur(radius: 4)\n", "Hero.swift"), []);
+  // A Compose blob colored with a hex Color(0xFF...) reports like a named color; a gray hex stays quiet (issue #1637)
+  assert.deepStrictEqual(rulesFor("Box(Modifier.size(240.dp).blur(80.dp).background(Color(0xFF6366F1), CircleShape))\n", "Hero.kt"), ["decorative-blob"]);
+  assert.deepStrictEqual(rulesFor("Box(Modifier.size(240.dp).blur(80.dp).background(Color(0xFF8B5CF6).copy(alpha = 0.4f), CircleShape))\n", "Hero.kt"), ["decorative-blob"]);
+  assert.deepStrictEqual(rulesFor("Box(Modifier.size(240.dp).blur(80.dp).background(Color(0xFF9E9E9E), CircleShape))\n", "Hero.kt"), []);
+  // only the background's own color counts, not a saturated hex later on the line
+  assert.deepStrictEqual(rulesFor('Box(Modifier.size(240.dp).blur(80.dp).background(Color(0xFF9E9E9E), CircleShape)) { Text("x", color = Color(0xFF6366F1)) }\n', "Hero.kt"), []);
 });
 
 test("decorative-blob flags blurred colored blobs and stays quiet otherwise (issue #393)", () => {

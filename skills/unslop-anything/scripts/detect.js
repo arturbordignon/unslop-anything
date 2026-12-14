@@ -6554,7 +6554,17 @@ const rules = [
           if (!/\b(?:CircleShape|RoundedCornerShape\(\s*(?:\d{3,}|\.5f)\s*\))/.test(around)) continue;
           if (!/\.background\s*\(/.test(around)) continue;
           const bg = around.slice(around.indexOf(".background"));
-          if (!isSaturated(bg.slice(0, 120)) && !/Color\.(?:Indigo|Purple|Violet|Pink|Blue|Fuchsia)/.test(bg)) continue;
+          // #1637: isSaturated takes one hex, so read the hex colors (Color(0xFF6366F1)) out of the
+          // background's own argument list instead of passing it source text
+          let args = bg.slice(0, 120);
+          for (let i = bg.indexOf("("), depth = 0; i >= 0 && i < bg.length; i++) {
+            if (bg[i] === "(") depth++;
+            else if (bg[i] === ")" && --depth === 0) {
+              args = bg.slice(0, i + 1);
+              break;
+            }
+          }
+          if (!hexColors(args, stack).some(isSaturated) && !/Color\.(?:Indigo|Purple|Violet|Pink|Blue|Fuchsia)/.test(bg)) continue;
           hits.push(m.index);
         }
       }
