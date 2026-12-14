@@ -42,7 +42,11 @@ test("record reads links, fields, handlers, test ids, ids and routes in web mark
     values('<a href=/orders>Orders</a>\n<form action=/login>\n  <input name=email id=email>\n  <button data-testid=save>Save</button>\n</form>\n', "index.html"),
     ["field email", "id email", "link /login", "link /orders", "testid save"],
   );
-  assert.deepStrictEqual(values("<a href={url}>x</a>\n<a :href=url>y</a>\n<script>\nlet href = url;\n</script>\n", "a.vue"), []);
+  assert.deepStrictEqual(
+    values("<a href=/search?q=one>x</a>\n<a class=\"x y\" href = /spaced >s</a>\n<input name=email/>\n<a href=/users/{{id}}>u</a>\n<div id=user${id}></div>\n", "index.html"),
+    ["field email", "link /search?q=one", "link /spaced"],
+  );
+  assert.deepStrictEqual(values("<a href={url}>x</a>\n<a :href=url>y</a>\n<script>\nlet href = url;\nlet href=url;\nlet id=count;\nif (a<b) { let href=x; }\n</script>\n", "a.vue"), []);
   assert.deepStrictEqual(values("<a href={url}>x</a>\n", "a.svelte"), []);
   assert.deepStrictEqual(
     values('<Route element={<Orders path="/fake" />} path="/orders" />\n<Route loader={() => load()} path={"/billing"} />\n<Route title="path=\'/nope\'" path="/settings" />\n', "a.tsx"),
