@@ -47,7 +47,12 @@ test("record reads links, fields, handlers, test ids, ids and routes in web mark
   assert.deepStrictEqual(values('<form onSubmit={e => { e.preventDefault?.(); login(); }}>x</form>\n', "a.tsx"), ["handler onSubmit login"]);
   // A body that only cancels the event still saves it, as before.
   assert.deepStrictEqual(values('<form onSubmit={(e) => { e.preventDefault(); }}>x</form>\n', "a.tsx"), ["handler onSubmit e.preventDefault"]);
-  assert.deepStrictEqual(values("<button (click)=\"palette.toggle()\" [routerLink]=\"'/docs'\">x</button>\n", "a.component.html"), ["handler (click) palette.toggle"]);
+  assert.deepStrictEqual(values("<button (click)=\"palette.toggle()\" [routerLink]=\"'/docs'\">x</button>\n", "a.component.html"), ["handler (click) palette.toggle", "link /docs"]);
+  // a bound string literal is the path, in either quote pair; an expression is not (issue #1775)
+  assert.deepStrictEqual(
+    values("<a [routerLink]=\"'/settings'\">Settings</a>\n<a [routerLink]='\"/billing\"'>Billing</a>\n<a [routerLink]=\"['/orders', order.id]\">This order</a>\n<a routerLink=\"/help\">Help</a>\n<a [routerLink]=\"base + '/edit'\">Edit</a>\n<a [routerLink]=\"'/a' + id\">A</a>\n", "nav.component.html"),
+    ["link /billing", "link /help", "link /orders", "link /settings"],
+  );
   assert.deepStrictEqual(values("<input [formControlName]=\"'email'\" />\n", "form.component.html"), ["field email"]);
   assert.deepStrictEqual(values("<template><input :name=\"'email'\" /><select v-bind:name=\"'plan'\"></select></template>\n", "Form.vue"), ["field email", "field plan"]);
   assert.deepStrictEqual(values('<template><Input v-model:value="email" /><Input v-model:modelValue.trim="name" /></template>\n', "Form.vue"), ["field email", "field name"]);
