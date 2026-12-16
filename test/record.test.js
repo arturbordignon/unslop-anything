@@ -240,9 +240,10 @@ test("record reads native handlers, test tags and routes", () => {
   );
   // a Flutter key with a type argument is a test id too (issue #1770); a key with no string is not
   assert.deepStrictEqual(
-    values("TextField(key: const ValueKey('email'))\nTextField(key: const ValueKey<String>('password'))\nElevatedButton(key: ValueKey<String>('submit'), onPressed: _submit, child: Text('Log in'))\nTile(key: ValueKey< String >(\"card\"))\nTile(key: ValueKey<int>(order.id))\nTile(key: ValueKey(order.id))\n", "login.dart"),
-    ["handler onPressed _submit", "testid card", "testid email", "testid password", "testid submit"],
+    values("TextField(key: const ValueKey('email'))\nTextField(key: const ValueKey<String>('password'))\nElevatedButton(key: ValueKey<String>('submit'), onPressed: _submit, child: Text('Log in'))\nTile(key: ValueKey< String >(\"card\"))\nTile(key: const ValueKey<String>(\n  'row',\n))\nTile(key: ValueKey<int>(order.id))\nTile(key: ValueKey(order.id))\n", "login.dart"),
+    ["handler onPressed _submit", "testid card", "testid email", "testid password", "testid row", "testid submit"],
   );
+  assert.deepStrictEqual(values('const label = ValueKey<String>("hello");\n', "a.tsx"), []);
   assert.deepStrictEqual(values('composable("orders") { }\nButton(onClick = { viewModel.pay() }, modifier = Modifier.testTag("pay"))\nBox(Modifier.semantics { testTag = "summary" })\n', "a.kt"), ["handler onClick viewModel.pay", "route orders", "testid pay", "testid summary"]);
   const testTagStarted = Date.now();
   for (const src of ['testTag = "'.repeat(100000), "accessibilityIdentifier = " + "a".repeat(500000)]) extract(src, "a.kt");
