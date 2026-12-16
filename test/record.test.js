@@ -210,6 +210,12 @@ test("record reads Nuxt's navigateTo and SvelteKit's goto as links", () => {
 });
 
 test("record reads native handlers, test tags and routes", () => {
+  // The hostile-input budgets count this process's CPU time, as the issue #1560 test does, so time
+  // the runner spends on other test files does not count against them (issue #1780).
+  const cpuMs = (started) => {
+    const { user, system } = process.cpuUsage(started);
+    return (user + system) / 1000;
+  };
   assert.deepStrictEqual(values('Button(action: save) { Text("Save") }\n.accessibilityIdentifier("saveButton")\n.onTapGesture { viewModel.open() }\n', "a.swift"), ["handler action save", "handler onTapGesture viewModel.open", "testid saveButton"]);
   assert.deepStrictEqual(values('saveButton.accessibilityIdentifier = "loginButton"\n', "a.swift"), ["testid loginButton"]);
   // UIKit's addTarget and UIBarButtonItem take action: #selector(...), recorded by method name (issue #1630)
@@ -239,21 +245,21 @@ test("record reads native handlers, test tags and routes", () => {
     ["route /", "route /close", "route /last", "route /long", "route /open", "route /path", "route /price/$usd", "route /spaced", "route /triple"],
   );
   assert.deepStrictEqual(values('composable("orders") { }\nButton(onClick = { viewModel.pay() }, modifier = Modifier.testTag("pay"))\nBox(Modifier.semantics { testTag = "summary" })\n', "a.kt"), ["handler onClick viewModel.pay", "route orders", "testid pay", "testid summary"]);
-  const testTagStarted = Date.now();
+  const testTagStarted = process.cpuUsage();
   for (const src of ['testTag = "'.repeat(100000), "accessibilityIdentifier = " + "a".repeat(500000)]) extract(src, "a.kt");
-  assert.ok(Date.now() - testTagStarted < 2000, "hostile test tag assignments should not stall record");
+  assert.ok(cpuMs(testTagStarted) < 2000, "hostile test tag assignments should not stall record");
   // a Kotlin method reference keeps its method (issue #1412)
   const refs = "Button(onClick = vm::save) { }\nButton(onClick = ::logOut) { }\nButton(onClick = { vm.reset() }) { }\n";
   assert.deepStrictEqual(values(refs, "a.kt"), ["handler onClick ::logOut", "handler onClick vm.reset", "handler onClick vm::save"]);
-  const refsStarted = Date.now();
+  const refsStarted = process.cpuUsage();
   for (const src of ["onClick = ::".repeat(100000), "onClick = " + "a.".repeat(200000) + "::x", "onClick = vm::".repeat(100000)]) extract(src, "a.kt");
-  assert.ok(Date.now() - refsStarted < 2000, "hostile method references should not stall record");
+  assert.ok(cpuMs(refsStarted) < 2000, "hostile method references should not stall record");
   // Compose fields, switches and dialogs (issue #1433)
   const compose = "OutlinedTextField(value = vm.email, onValueChange = { vm.updateEmail(it) })\nSwitch(checked = vm.alerts, onCheckedChange = { vm.toggleAlerts(it) })\nAlertDialog(onDismissRequest = onDismiss, confirmButton = {})\n";
   assert.deepStrictEqual(values(compose, "a.kt"), ["handler onCheckedChange vm.toggleAlerts", "handler onDismissRequest onDismiss", "handler onValueChange vm.updateEmail"]);
-  const composeStarted = Date.now();
+  const composeStarted = process.cpuUsage();
   for (const src of ["onValueChange = ".repeat(100000), "onCheckedChange = { ".repeat(50000), "onDismissRequest = " + "a".repeat(500000), "Modifier.clickable(".repeat(100000), "onLongClick(".repeat(100000), 'x.clickable("'.repeat(100000)]) extract(src, "a.kt");
-  assert.ok(Date.now() - composeStarted < 2000, "hostile Compose handlers should not stall record");
+  assert.ok(cpuMs(composeStarted) < 2000, "hostile Compose handlers should not stall record");
   // Compose Modifier.clickable's trailing lambda and combinedClickable's onLongClick (issue #1555)
   const clickable = "Row(Modifier.clickable { vm.open() }) { Text(\"Order 42\") }\nBox(Modifier.combinedClickable(onClick = { vm.open() }, onLongClick = { vm.showMenu() }))\n";
   assert.deepStrictEqual(values(clickable, "a.kt"), ["handler clickable vm.open", "handler onClick vm.open", "handler onLongClick vm.showMenu"]);
@@ -282,10 +288,12 @@ test("record reads native handlers, test tags and routes", () => {
   // a Task-wrapped call records the call inside it, for action closures too
   const tasked = 'TextField("Search", text: $query)\n  .onSubmit { Task { await viewModel.search() } }\n  .onSubmit(of: .text) { try! viewModel.validate() }\nList(viewModel.results) { Text($0.name) }\n  .refreshable { try await viewModel.reload() }\nButton("Save") { Task { await viewModel.save() } }\n';
   assert.deepStrictEqual(values(tasked, "SearchView.swift"), ["handler action viewModel.save", "handler onSubmit viewModel.search", "handler onSubmit viewModel.validate", "handler refreshable viewModel.reload"]);
-  const started = Date.now();
+  const dartStarted = process.cpuUsage();
   for (const src of ["onPressed: (".repeat(100000), "onPressed: (" + "a".repeat(500000) + ") => x()", "onTap: () async => ".repeat(50000), "routes: {".repeat(100000), "routes: {".repeat(50000) + "}".repeat(50000), "routes: {" + "'a".repeat(200000) + "}", "routes: {" + "(".repeat(100000) + "}", "routes: <".repeat(100000)]) extract(src, "a.dart");
+  assert.ok(cpuMs(dartStarted) < 2000, "hostile Dart closures and route tables should not stall record");
+  const swiftStarted = process.cpuUsage();
   for (const src of ["Button(".repeat(100000), "Button {".repeat(100000), 'Button("a") { '.repeat(50000), "Button((".repeat(100000), ".onSubmit {".repeat(100000), ".refreshable { ".repeat(80000), "action: #selector(".repeat(100000), "action: #selector(" + "a.".repeat(200000)]) extract(src, "a.swift");
-  assert.ok(Date.now() - started < 2000, "hostile closures should not stall record");
+  assert.ok(cpuMs(swiftStarted) < 2000, "hostile Swift closures and actions should not stall record");
 });
 
 test("record does not rescan unclosed SwiftUI Button actions (issue #1560)", () => {
