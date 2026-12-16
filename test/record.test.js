@@ -190,6 +190,18 @@ test("record reads router calls without picking up ordinary push and replace cal
   assert.deepStrictEqual(values(dart, "a.dart"), [
     "link /billing", "link /cart", "link /login", "link /orders", "link /profile", "link /settings", "link checkout", "link details",
   ]);
+  // GetX's named navigation (issue #1769); Get.to takes a widget, and another object's toNamed is not GetX
+  const getx = [
+    "ElevatedButton(onPressed: () => Get.toNamed('/settings'), child: Text('Settings'))",
+    "TextButton(onPressed: () => Get.offAllNamed('/login'), child: Text('Log out'))",
+    'Get.offNamed("/home", arguments: user);',
+    "Get.offAndToNamed<void>('/cart');",
+    "Get.to(SettingsPage());",
+    "Get.toNamed(route);",
+    "nav.Get.toNamed('/nope');",
+    "router.toNamed('/nope');",
+  ].join("\n");
+  assert.deepStrictEqual(values(getx, "settings_button.dart").filter((v) => v.startsWith("link ")), ["link /cart", "link /home", "link /login", "link /settings"]);
   const started = Date.now();
   for (const src of ["Navigator.of(".repeat(100000), "Navigator.of(" + "a".repeat(500000), "context.go(".repeat(100000), "Navigator . of ( x ) . pushNamed ( a , ".repeat(30000)]) extract(src, "a.dart");
   assert.ok(Date.now() - started < 2000, "hostile router calls should not stall record");
