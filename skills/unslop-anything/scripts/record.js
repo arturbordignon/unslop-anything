@@ -358,7 +358,7 @@ function extract(text, file) {
         if (code[at] !== "{") return handler(m[1], at, m.index);
         ends ??= braceEnds(code);
         const end = ends.get(at);
-        const body = end === undefined ? null : code.slice(at + 1, end).replace(/^\s*(?:\[[^\]\n]*\]\s*)?(?:\([^()\n]*\)|[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)?\s*\bin\s+/, "");
+        const body = end === undefined ? null : code.slice(at + 1, end).replace(/^\s*(?:\[[^\]]*\]\s*)?(?:\([^()]*\)|[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)?\s*\bin\s+/, "");
         const name = body == null ? null : callee(body);
         if (name && !/^(?:true|false|null|nil)$/.test(name)) add("handler", `${m[1]} ${name}`, m.index);
       });
