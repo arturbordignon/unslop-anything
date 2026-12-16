@@ -128,6 +128,13 @@ test("record reads htmx attributes as links (issue #1755)", () => {
   assert.deepStrictEqual(values('<div hx-patch="/x"></div>\n<button hx-delete="/y">x</button>\n', "a.html"), ["link /x", "link /y"]);
   // A non-URL htmx attribute is not a link, and href still counts.
   assert.deepStrictEqual(values('<div hx-target="#x"></div>\n', "a.html"), []);
+  // htmx's data- prefixed attributes are links too, and only the URL ones (issue #1767)
+  assert.deepStrictEqual(
+    values('<button hx-post="/orders">Buy</button>\n<button data-hx-post="/checkout">Pay</button>\n<a data-hx-get="/cart">Cart</a>\n<button data-hx-delete="/orders/1">Remove</button>\n<div data-hx-put="/p" data-hx-patch="/q"></div>\n', "index.html"),
+    ["link /cart", "link /checkout", "link /orders", "link /orders/1", "link /p", "link /q"],
+  );
+  assert.deepStrictEqual(values('<div data-hx-target="#list" data-hx-swap="outerHTML"></div>\n<div x-data-hx-post="/no"></div>\n<div x.data-hx-post="/no"></div>\n<div x.hx-post="/no"></div>\n', "a.html"), []);
+  assert.deepStrictEqual(values('<Button data-hx-post="/checkout">Pay</Button>\n', "a.tsx"), ["link /checkout"]);
   assert.deepStrictEqual(values('<a href="/orders">x</a>\n', "a.html"), ["link /orders"]);
 });
 
@@ -173,6 +180,24 @@ test("record reads router calls without picking up ordinary push and replace cal
   assert.deepStrictEqual(values(source, "a.tsx"), [
     "link /a", "link /b", "link /c", "link /d", "link /e", "link /f", "link /g", "link /h", "link /home", "link /i", "link /j", "link /k", "link /login", "link /orders", "link /settings", "link /x", "link /y", "link /z", "link Checkout", "link Profile",
   ]);
+  // SvelteKit's redirect(status, path) and Next.js's permanentRedirect (issue #1768); a variable,
+  // a method on another object and a non-path string keep saving nothing
+  const redirects = [
+    'if (!locals.user) redirect(303, "/login");',
+    "throw redirect(307, '/account');",
+    'permanentRedirect("/pricing");',
+    'redirect("/home");',
+    "redirect(303, url);",
+    'res.redirect("/x");',
+    'res.redirect(301, "/y");',
+    'redirect("manual");',
+    'notPermanentRedirect("/z");',
+    'res. redirect(301, "/w");',
+    "res.\n  redirect(302, '/v');",
+    'permanentRedirect("/account/" + id);',
+    "redirect(303, `/u/${id}`);",
+  ].join("\n");
+  assert.deepStrictEqual(values(redirects, "+page.server.ts"), ["link /account", "link /home", "link /login", "link /pricing"]);
 
   // Flutter's Navigator and go_router (issue #1354)
   const dart = [
@@ -190,6 +215,22 @@ test("record reads router calls without picking up ordinary push and replace cal
   assert.deepStrictEqual(values(dart, "a.dart"), [
     "link /billing", "link /cart", "link /login", "link /orders", "link /profile", "link /settings", "link checkout", "link details",
   ]);
+  // GetX's named navigation (issue #1769); Get.to takes a widget, and another object's toNamed is not GetX
+  const getx = [
+    "ElevatedButton(onPressed: () => Get.toNamed('/settings'), child: Text('Settings'))",
+    "TextButton(onPressed: () => Get.offAllNamed('/login'), child: Text('Log out'))",
+    'Get.offNamed("/home", arguments: user);',
+    "Get.offAndToNamed<void>('/cart');",
+    "Get.to(SettingsPage());",
+    "Get.toNamed(route);",
+    "nav.Get.toNamed('/nope');",
+    "router.toNamed('/nope');",
+    "Get.toNamed<List<String>>('/tags');",
+    "nav. Get.toNamed('/nope');",
+    "Get.toNamed('/user/$id');",
+    "Get.toNamed('/account' '/nope');",
+  ].join("\n");
+  assert.deepStrictEqual(values(getx, "settings_button.dart").filter((v) => v.startsWith("link ")), ["link /cart", "link /home", "link /login", "link /settings", "link /tags"]);
   const started = Date.now();
   for (const src of ["Navigator.of(".repeat(100000), "Navigator.of(" + "a".repeat(500000), "context.go(".repeat(100000), "Navigator . of ( x ) . pushNamed ( a , ".repeat(30000)]) extract(src, "a.dart");
   assert.ok(Date.now() - started < 2000, "hostile router calls should not stall record");
@@ -210,6 +251,12 @@ test("record reads Nuxt's navigateTo and SvelteKit's goto as links", () => {
 });
 
 test("record reads native handlers, test tags and routes", () => {
+  // The hostile-input budgets count this process's CPU time, as the issue #1560 test does, so time
+  // the runner spends on other test files does not count against them (issue #1780).
+  const cpuMs = (started) => {
+    const { user, system } = process.cpuUsage(started);
+    return (user + system) / 1000;
+  };
   assert.deepStrictEqual(values('Button(action: save) { Text("Save") }\n.accessibilityIdentifier("saveButton")\n.onTapGesture { viewModel.open() }\n', "a.swift"), ["handler action save", "handler onTapGesture viewModel.open", "testid saveButton"]);
   assert.deepStrictEqual(values('saveButton.accessibilityIdentifier = "loginButton"\n', "a.swift"), ["testid loginButton"]);
   // UIKit's addTarget and UIBarButtonItem take action: #selector(...), recorded by method name (issue #1630)
@@ -238,22 +285,28 @@ test("record reads native handlers, test tags and routes", () => {
     values("MaterialApp(routes: {\n  '/': (_) => Text(\"routes: {'/fake': ignored}\"),\n  '/open': (_) => Text('{'),\n  '/close': (_) => Text('}'),\n  '/path': (_) => Text(r'C:\\'),\n  '''/triple''': (_) => Triple(),\n  '/spaced'" + " ".repeat(60) + ": (_) => Spaced(),\n  r'/price/$usd': (_) => Usd(),\n  '/price/$eur': (_) => Eur(),\n  '/long': (_) => Text('" + "x".repeat(5000) + "'),\n  '/last': (_) => Last(),\n})\n", "main.dart"),
     ["route /", "route /close", "route /last", "route /long", "route /open", "route /path", "route /price/$usd", "route /spaced", "route /triple"],
   );
+  // a Flutter key with a type argument is a test id too (issue #1770); a key with no string is not
+  assert.deepStrictEqual(
+    values("TextField(key: const ValueKey('email'))\nTextField(key: const ValueKey<String>('password'))\nElevatedButton(key: ValueKey<String>('submit'), onPressed: _submit, child: Text('Log in'))\nTile(key: ValueKey< String >(\"card\"))\nTile(key: const ValueKey<String>(\n  'row',\n))\nTile(key: ValueKey<int>(order.id))\nTile(key: ValueKey(order.id))\n", "login.dart"),
+    ["handler onPressed _submit", "testid card", "testid email", "testid password", "testid row", "testid submit"],
+  );
+  assert.deepStrictEqual(values('const label = ValueKey<String>("hello");\n', "a.tsx"), []);
   assert.deepStrictEqual(values('composable("orders") { }\nButton(onClick = { viewModel.pay() }, modifier = Modifier.testTag("pay"))\nBox(Modifier.semantics { testTag = "summary" })\n', "a.kt"), ["handler onClick viewModel.pay", "route orders", "testid pay", "testid summary"]);
-  const testTagStarted = Date.now();
+  const testTagStarted = process.cpuUsage();
   for (const src of ['testTag = "'.repeat(100000), "accessibilityIdentifier = " + "a".repeat(500000)]) extract(src, "a.kt");
-  assert.ok(Date.now() - testTagStarted < 2000, "hostile test tag assignments should not stall record");
+  assert.ok(cpuMs(testTagStarted) < 2000, "hostile test tag assignments should not stall record");
   // a Kotlin method reference keeps its method (issue #1412)
   const refs = "Button(onClick = vm::save) { }\nButton(onClick = ::logOut) { }\nButton(onClick = { vm.reset() }) { }\n";
   assert.deepStrictEqual(values(refs, "a.kt"), ["handler onClick ::logOut", "handler onClick vm.reset", "handler onClick vm::save"]);
-  const refsStarted = Date.now();
+  const refsStarted = process.cpuUsage();
   for (const src of ["onClick = ::".repeat(100000), "onClick = " + "a.".repeat(200000) + "::x", "onClick = vm::".repeat(100000)]) extract(src, "a.kt");
-  assert.ok(Date.now() - refsStarted < 2000, "hostile method references should not stall record");
+  assert.ok(cpuMs(refsStarted) < 2000, "hostile method references should not stall record");
   // Compose fields, switches and dialogs (issue #1433)
   const compose = "OutlinedTextField(value = vm.email, onValueChange = { vm.updateEmail(it) })\nSwitch(checked = vm.alerts, onCheckedChange = { vm.toggleAlerts(it) })\nAlertDialog(onDismissRequest = onDismiss, confirmButton = {})\n";
   assert.deepStrictEqual(values(compose, "a.kt"), ["handler onCheckedChange vm.toggleAlerts", "handler onDismissRequest onDismiss", "handler onValueChange vm.updateEmail"]);
-  const composeStarted = Date.now();
+  const composeStarted = process.cpuUsage();
   for (const src of ["onValueChange = ".repeat(100000), "onCheckedChange = { ".repeat(50000), "onDismissRequest = " + "a".repeat(500000), "Modifier.clickable(".repeat(100000), "onLongClick(".repeat(100000), 'x.clickable("'.repeat(100000)]) extract(src, "a.kt");
-  assert.ok(Date.now() - composeStarted < 2000, "hostile Compose handlers should not stall record");
+  assert.ok(cpuMs(composeStarted) < 2000, "hostile Compose handlers should not stall record");
   // Compose Modifier.clickable's trailing lambda and combinedClickable's onLongClick (issue #1555)
   const clickable = "Row(Modifier.clickable { vm.open() }) { Text(\"Order 42\") }\nBox(Modifier.combinedClickable(onClick = { vm.open() }, onLongClick = { vm.showMenu() }))\n";
   assert.deepStrictEqual(values(clickable, "a.kt"), ["handler clickable vm.open", "handler onClick vm.open", "handler onLongClick vm.showMenu"]);
@@ -289,10 +342,12 @@ test("record reads native handlers, test tags and routes", () => {
   // a Task-wrapped call records the call inside it, for action closures too
   const tasked = 'TextField("Search", text: $query)\n  .onSubmit { Task { await viewModel.search() } }\n  .onSubmit(of: .text) { try! viewModel.validate() }\nList(viewModel.results) { Text($0.name) }\n  .refreshable { try await viewModel.reload() }\nButton("Save") { Task { await viewModel.save() } }\n';
   assert.deepStrictEqual(values(tasked, "SearchView.swift"), ["handler action viewModel.save", "handler onSubmit viewModel.search", "handler onSubmit viewModel.validate", "handler refreshable viewModel.reload"]);
-  const started = Date.now();
+  const dartStarted = process.cpuUsage();
   for (const src of ["onPressed: (".repeat(100000), "onPressed: (" + "a".repeat(500000) + ") => x()", "onTap: () async => ".repeat(50000), "routes: {".repeat(100000), "routes: {".repeat(50000) + "}".repeat(50000), "routes: {" + "'a".repeat(200000) + "}", "routes: {" + "(".repeat(100000) + "}", "routes: <".repeat(100000)]) extract(src, "a.dart");
+  assert.ok(cpuMs(dartStarted) < 2000, "hostile Dart closures and route tables should not stall record");
+  const swiftStarted = process.cpuUsage();
   for (const src of ["Button(".repeat(100000), "Button {".repeat(100000), 'Button("a") { '.repeat(50000), "Button((".repeat(100000), ".onSubmit {".repeat(100000), ".refreshable { ".repeat(80000), "action: #selector(".repeat(100000), "action: #selector(" + "a.".repeat(200000)]) extract(src, "a.swift");
-  assert.ok(Date.now() - started < 2000, "hostile closures should not stall record");
+  assert.ok(cpuMs(swiftStarted) < 2000, "hostile Swift closures and actions should not stall record");
 });
 
 test("record does not rescan unclosed SwiftUI Button actions (issue #1560)", () => {
@@ -328,6 +383,11 @@ test("record reads the fields form libraries name: Controller, FormField, Field 
   assert.deepStrictEqual(fields('<Field.Label name="x">Email</Field.Label>\n'), []);
   // Ant Design's Input.Password and Radio.Group keep their names
   assert.deepStrictEqual(fields('<Input.Password name="password" />\n<Radio.Group name="plan" />\n'), ["password", "plan"]);
+  // React-Bootstrap's Form.Control, Form.Select and Form.Check name their fields; Form.Label and Form.Group do not (issue #1771)
+  assert.deepStrictEqual(
+    fields('<Form>\n  <Form.Group controlId="email" name="group">\n    <Form.Label name="label">Email</Form.Label>\n    <Form.Control name="email" type="email" />\n  </Form.Group>\n  <Form.Select name="plan"><option>Free</option></Form.Select>\n  <Form.Check name="remember" type="checkbox" label="Remember me" />\n  <input name="coupon" />\n</Form>\n', "Login.tsx"),
+    ["email", "plan", "remember", "coupon"],
+  );
   const started = Date.now();
   for (const src of ["<Controller ".repeat(100000), "<Form.Item " + "a".repeat(500000), "<FieldLabel name=".repeat(50000)]) extract(src, "a.tsx");
   assert.ok(Date.now() - started < 2000, "hostile form tags should not stall record");
