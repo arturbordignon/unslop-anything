@@ -133,7 +133,7 @@ test("record reads htmx attributes as links (issue #1755)", () => {
     values('<button hx-post="/orders">Buy</button>\n<button data-hx-post="/checkout">Pay</button>\n<a data-hx-get="/cart">Cart</a>\n<button data-hx-delete="/orders/1">Remove</button>\n<div data-hx-put="/p" data-hx-patch="/q"></div>\n', "index.html"),
     ["link /cart", "link /checkout", "link /orders", "link /orders/1", "link /p", "link /q"],
   );
-  assert.deepStrictEqual(values('<div data-hx-target="#list" data-hx-swap="outerHTML"></div>\n<div x-data-hx-post="/no"></div>\n', "a.html"), []);
+  assert.deepStrictEqual(values('<div data-hx-target="#list" data-hx-swap="outerHTML"></div>\n<div x-data-hx-post="/no"></div>\n<div x.data-hx-post="/no"></div>\n<div x.hx-post="/no"></div>\n', "a.html"), []);
   assert.deepStrictEqual(values('<Button data-hx-post="/checkout">Pay</Button>\n', "a.tsx"), ["link /checkout"]);
   assert.deepStrictEqual(values('<a href="/orders">x</a>\n', "a.html"), ["link /orders"]);
 });
