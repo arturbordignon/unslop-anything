@@ -346,12 +346,20 @@ function extract(text, file) {
       // by method name: #selector(self.logIn) and #selector(resetPassword(_:)) record logIn and resetPassword
       each(/\baction\s*:\s*#selector\s*\(\s*(?:[A-Za-z_]\w*\s*\.\s*)*([A-Za-z_]\w*)/, (m) => add("handler", `action ${m[1]}`, m.index));
       let ends;
-      each(/\.\s*(onSubmit|refreshable)\b\s*(?=[{(])/, (m) => {
-        const at = m.index + m[0].length;
+      // #1777: a List's .onDelete and .onMove (swipe to delete, drag to reorder) take the action
+      // as perform: name or a trailing closure, whose parameters (`offsets in`) are skipped
+      each(/\.\s*(onSubmit|refreshable|onDelete|onMove)\b\s*(?=[{(])/, (m) => {
+        let at = m.index + m[0].length;
+        if (code[at] === "(" && (m[1] === "onDelete" || m[1] === "onMove")) {
+          const perform = /^\(\s*perform\s*:\s*/.exec(code.slice(at, at + 200));
+          if (!perform) return;
+          at += perform[0].length;
+        }
         if (code[at] !== "{") return handler(m[1], at, m.index);
         ends ??= braceEnds(code);
         const end = ends.get(at);
-        const name = end === undefined ? null : callee(code.slice(at + 1, end));
+        const body = end === undefined ? null : code.slice(at + 1, end).replace(/^\s*(?:\[[^\]\n]*\]\s*)?(?:\([^()\n]*\)|[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)?\s*\bin\s+/, "");
+        const name = body == null ? null : callee(body);
         if (name && !/^(?:true|false|null|nil)$/.test(name)) add("handler", `${m[1]} ${name}`, m.index);
       });
     }
