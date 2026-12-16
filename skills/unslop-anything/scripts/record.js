@@ -277,8 +277,10 @@ function extract(text, file) {
   if (stack === "dart") {
     each(/(?:\bNavigator\s*\.\s*(?:of\s*\([^()]*\)\s*\.\s*)?(?:pushNamed|pushReplacementNamed|pushNamedAndRemoveUntil|popAndPushNamed|restorablePushNamed)\s*\(\s*(?:\w+\s*,\s*)?|(?<![\w$.])(?:context|GoRouter\s*\.\s*of\s*\(\s*\w+\s*\))\s*\.\s*(?:go|goNamed|push|pushNamed|pushReplacement|pushReplacementNamed|replace|replaceNamed)\s*\(\s*)["']([^"'\s]+)["']/, (m) => add("link", m[1], m.index));
     // #1769: GetX navigates by route name with Get.toNamed, offNamed, offAllNamed and offAndToNamed;
-    // Get.to(SettingsPage()) takes a widget and names no route
-    each(/(?<![\w$.])Get\s*\.\s*(?:toNamed|offNamed|offAllNamed|offAndToNamed)\s*(?:<[^<>()]*>\s*)?\(\s*["']([^"'\s]+)["']/, (m) => add("link", m[1], m.index));
+    // Get.to(SettingsPage()) takes a widget and names no route. Another object's Get (x.Get, x. Get) is not
+    // GetX's; the string must be the whole argument ('/a' '/b' is one concatenated path) and a `$`
+    // interpolation ('/user/$id') is not a route name.
+    each(/(?<![\w$.]|\.\s+)Get\s*\.\s*(?:toNamed|offNamed|offAllNamed|offAndToNamed)\s*(?:<(?:[^<>()]|<[^<>()]*>)*>\s*)?\(\s*["']([^"'\s$]+)["'](?=\s*[,)])/, (m) => add("link", m[1], m.index));
   }
 
   // react-hook-form's Controller, shadcn's FormField, Formik's Field and Ant Design's Form.Item name the field too

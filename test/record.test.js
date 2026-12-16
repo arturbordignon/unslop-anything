@@ -200,8 +200,12 @@ test("record reads router calls without picking up ordinary push and replace cal
     "Get.toNamed(route);",
     "nav.Get.toNamed('/nope');",
     "router.toNamed('/nope');",
+    "Get.toNamed<List<String>>('/tags');",
+    "nav. Get.toNamed('/nope');",
+    "Get.toNamed('/user/$id');",
+    "Get.toNamed('/account' '/nope');",
   ].join("\n");
-  assert.deepStrictEqual(values(getx, "settings_button.dart").filter((v) => v.startsWith("link ")), ["link /cart", "link /home", "link /login", "link /settings"]);
+  assert.deepStrictEqual(values(getx, "settings_button.dart").filter((v) => v.startsWith("link ")), ["link /cart", "link /home", "link /login", "link /settings", "link /tags"]);
   const started = Date.now();
   for (const src of ["Navigator.of(".repeat(100000), "Navigator.of(" + "a".repeat(500000), "context.go(".repeat(100000), "Navigator . of ( x ) . pushNamed ( a , ".repeat(30000)]) extract(src, "a.dart");
   assert.ok(Date.now() - started < 2000, "hostile router calls should not stall record");
