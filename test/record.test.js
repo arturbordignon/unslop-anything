@@ -316,6 +316,11 @@ test("record reads the fields form libraries name: Controller, FormField, Field 
   }
 
   assert.deepStrictEqual(fields('<a-form-item name="email" label="Email"><a-input /></a-form-item>\n', "Signup.vue"), ["email"]);
+  // Mantine's getInputProps and Formik's getFieldProps name the field they spread; a variable does not (issue #1778)
+  assert.deepStrictEqual(
+    fields('<TextInput label="Email" {...form.getInputProps("email")} />\n<input {...formik.getFieldProps(\'password\')} />\n<input {...register("name")} />\n<Checkbox {...form.getInputProps("terms", { type: "checkbox" })} />\n<TextInput {...form.getInputProps(path)} />\n<input {...formik.getFieldMeta("x")} />\n'),
+    ["name", "email", "password", "terms"],
+  );
   // A label component whose name starts the same way is not a field
   assert.deepStrictEqual(fields('<FieldLabel name="x">Email</FieldLabel>\n'), []);
   assert.deepStrictEqual(fields('<Field.Label name="x">Email</Field.Label>\n'), []);
