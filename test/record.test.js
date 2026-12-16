@@ -185,6 +185,10 @@ test("record reads router calls without picking up ordinary push and replace cal
     'res.redirect(301, "/y");',
     'redirect("manual");',
     'notPermanentRedirect("/z");',
+    'res. redirect(301, "/w");',
+    "res.\n  redirect(302, '/v');",
+    'permanentRedirect("/account/" + id);',
+    "redirect(303, `/u/${id}`);",
   ].join("\n");
   assert.deepStrictEqual(values(redirects, "+page.server.ts"), ["link /account", "link /home", "link /login", "link /pricing"]);
 
