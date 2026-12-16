@@ -355,6 +355,25 @@ function extract(text, file) {
         if (name && !/^(?:true|false|null|nil)$/.test(name)) add("handler", `${m[1]} ${name}`, m.index);
       });
     }
+    // #1772: an Android View wires its buttons with setOnClickListener and setOnLongClickListener,
+    // a trailing lambda ({ v -> viewModel.logIn() }) or a listener argument ((::openSignUp)).
+    // Braces are paired once, as for .onSubmit, so unclosed lambdas don't rescan each other.
+    if (stack === "kotlin") {
+      let ends;
+      each(/\.\s*(setOnClickListener|setOnLongClickListener)\s*(?=[{(])/, (m) => {
+        const at = m.index + m[0].length;
+        let value;
+        if (code[at] === "{") {
+          ends ??= braceEnds(code);
+          const end = ends.get(at);
+          value = end === undefined ? null : code.slice(at + 1, end).replace(/^\s*(?:[A-Za-z_]\w*\s*(?::\s*[\w.?]+\s*)?(?:,\s*[A-Za-z_]\w*\s*(?::\s*[\w.?]+\s*)?)*)?->/, "");
+        } else {
+          value = valueAfter(code, at + 1);
+        }
+        const name = value == null ? null : callee(value);
+        if (name && !/^(?:true|false|null|this)$/.test(name)) add("handler", `${m[1]} ${name}`, m.index);
+      });
+    }
   }
 
   // #1411: SwiftUI's Button("Save") { ... } and Button { ... } label: pass the action as a trailing closure
