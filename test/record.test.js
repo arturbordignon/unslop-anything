@@ -173,6 +173,20 @@ test("record reads router calls without picking up ordinary push and replace cal
   assert.deepStrictEqual(values(source, "a.tsx"), [
     "link /a", "link /b", "link /c", "link /d", "link /e", "link /f", "link /g", "link /h", "link /home", "link /i", "link /j", "link /k", "link /login", "link /orders", "link /settings", "link /x", "link /y", "link /z", "link Checkout", "link Profile",
   ]);
+  // SvelteKit's redirect(status, path) and Next.js's permanentRedirect (issue #1768); a variable,
+  // a method on another object and a non-path string keep saving nothing
+  const redirects = [
+    'if (!locals.user) redirect(303, "/login");',
+    "throw redirect(307, '/account');",
+    'permanentRedirect("/pricing");',
+    'redirect("/home");',
+    "redirect(303, url);",
+    'res.redirect("/x");',
+    'res.redirect(301, "/y");',
+    'redirect("manual");',
+    'notPermanentRedirect("/z");',
+  ].join("\n");
+  assert.deepStrictEqual(values(redirects, "+page.server.ts"), ["link /account", "link /home", "link /login", "link /pricing"]);
 
   // Flutter's Navigator and go_router (issue #1354)
   const dart = [
