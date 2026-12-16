@@ -318,7 +318,9 @@ function extract(text, file) {
     // #1433: Compose fields, switches and dialogs take onValueChange, onCheckedChange and onDismissRequest
     // #1557: Flutter's TextFormField and RefreshIndicator take onFieldSubmitted, onSaved and onRefresh
     // #1555: Compose rows take Modifier.clickable { ... }, and combinedClickable takes onLongClick
-    each(/\b(onTapGesture|onLongPressGesture|onPressed|onTap|onLongPress|onChanged|onSubmitted|onFieldSubmitted|onSaved|onRefresh|onClick|onLongClick|clickable|onValueChange|onCheckedChange|onDismissRequest|action)\b\s*[:=]?\s*(?=[{A-Za-z_(]|::)/, (m) => {
+    // #1773: Flutter's GestureDetector, TextField, PopupMenuButton, NavigationBar and Dismissible take
+    // onDoubleTap, onEditingComplete, onSelected, onDestinationSelected and onDismissed
+    each(/\b(onTapGesture|onLongPressGesture|onPressed|onTap|onDoubleTap|onLongPress|onChanged|onSubmitted|onFieldSubmitted|onEditingComplete|onSaved|onRefresh|onSelected|onDestinationSelected|onDismissed|onClick|onLongClick|clickable|onValueChange|onCheckedChange|onDismissRequest|action)\b\s*[:=]?\s*(?=[{A-Za-z_(]|::)/, (m) => {
       let at = m.index + m[0].length;
       if (m[1] === "clickable" || m[1] === "onLongClick") {
         // #1555: clickable is the Modifier call (Modifier.clickable { ... }), not a plain name like a Boolean parameter

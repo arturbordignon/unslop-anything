@@ -272,6 +272,10 @@ test("record reads native handlers, test tags and routes", () => {
   // Flutter's onFieldSubmitted, onSaved and onRefresh, closure parameters skipped (issue #1557)
   const forms = "TextFormField(\n  onFieldSubmitted: (_) => _submit(),\n  onSaved: (value) => _saveEmail(value),\n)\nRefreshIndicator(onRefresh: _reload, child: list)\nElevatedButton(onPressed: _submit, child: Text('Sign up'))\nTextFormField(onSaved: (a, b) => _pair(a, b))\nTextFormField(onSaved: (value) { _store(value); })\nRefreshIndicator(onRefresh: () async { await _load(); }, child: list)\n";
   assert.deepStrictEqual(values(forms, "a.dart"), ["handler onFieldSubmitted _submit", "handler onPressed _submit", "handler onRefresh _load", "handler onRefresh _reload", "handler onSaved _pair", "handler onSaved _saveEmail", "handler onSaved _store"]);
+  // GestureDetector's onDoubleTap, TextField's onEditingComplete, PopupMenuButton's onSelected,
+  // NavigationBar's onDestinationSelected and Dismissible's onDismissed (issue #1773)
+  const flutterMore = "GestureDetector(onDoubleTap: _like, child: tile)\nTextField(onEditingComplete: _next)\nPopupMenuButton(onSelected: _onMenu, itemBuilder: _items)\nNavigationBar(onDestinationSelected: _goTo, destinations: tabs)\nDismissible(key: key, onDismissed: (_) => _remove(order), child: tile)\nInkWell(onTap: _open, child: tile)\nChoiceChip(selected: isOn, onSelected: null)\nfinal onSelectedColor = Colors.blue;\n";
+  assert.deepStrictEqual(values(flutterMore, "order_tile.dart"), ["handler onDestinationSelected _goTo", "handler onDismissed _remove", "handler onDoubleTap _like", "handler onEditingComplete _next", "handler onSelected _onMenu", "handler onTap _open"]);
   // SwiftUI's trailing closure action saves the same entry as action: (issue #1411)
   const trailing = 'Button("Save") { viewModel.save() }\nButton {\n  viewModel.logOut()\n} label: {\n  Text("Log out")\n}\nButton("Empty") {}\nButton(action: viewModel.reset) { Text("Reset") }\n';
   assert.deepStrictEqual(values(trailing, "a.swift"), ["handler action viewModel.logOut", "handler action viewModel.reset", "handler action viewModel.save"]);
