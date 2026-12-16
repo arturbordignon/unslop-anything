@@ -128,6 +128,13 @@ test("record reads htmx attributes as links (issue #1755)", () => {
   assert.deepStrictEqual(values('<div hx-patch="/x"></div>\n<button hx-delete="/y">x</button>\n', "a.html"), ["link /x", "link /y"]);
   // A non-URL htmx attribute is not a link, and href still counts.
   assert.deepStrictEqual(values('<div hx-target="#x"></div>\n', "a.html"), []);
+  // htmx's data- prefixed attributes are links too, and only the URL ones (issue #1767)
+  assert.deepStrictEqual(
+    values('<button hx-post="/orders">Buy</button>\n<button data-hx-post="/checkout">Pay</button>\n<a data-hx-get="/cart">Cart</a>\n<button data-hx-delete="/orders/1">Remove</button>\n<div data-hx-put="/p" data-hx-patch="/q"></div>\n', "index.html"),
+    ["link /cart", "link /checkout", "link /orders", "link /orders/1", "link /p", "link /q"],
+  );
+  assert.deepStrictEqual(values('<div data-hx-target="#list" data-hx-swap="outerHTML"></div>\n<div x-data-hx-post="/no"></div>\n', "a.html"), []);
+  assert.deepStrictEqual(values('<Button data-hx-post="/checkout">Pay</Button>\n', "a.tsx"), ["link /checkout"]);
   assert.deepStrictEqual(values('<a href="/orders">x</a>\n', "a.html"), ["link /orders"]);
 });
 
